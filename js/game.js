@@ -4,6 +4,7 @@ buildLevel();
 const pig = createPig(level.root);
 
 const state = {
+  spawnGrace: 0,          // seconds after a respawn when the floodlight can't spot you
   mode: "title",          // title | playing | paused | dying | won
   time: 0,                // animation clock (keeps running for the title screen)
   runTime: 0,             // the speedrun timer
@@ -138,6 +139,7 @@ function respawn() {
   camera.yaw = cp.cameraYaw;
   camera.target = vadd(player.pos, [0, 1.1, 0]);
   if (level.searchlight) level.searchlight.exposure = 0;
+  state.spawnGrace = 1.5;
   if (level.dog) level.dog.pos = [...level.dog.home];
   state.mode = "playing";
 }
@@ -262,8 +264,16 @@ function checkGameplay(dt) {
   for (const h of level.hazards)
     if (touchingBox(h.center, h.half)) return die(h.message, SFX[h.sound]);
 
-  // Up on the roof, dropping below the ridge means sliding down the slope
+  // Safety net: until the roof checkpoint, the pig belongs inside the barn. The only
+  // way out is the hayloft door, so the ledge and hay hook outside it are allowed.
   const [px, py, pz] = player.pos;
+  if (state.checkpoint < 7) {
+    const outsideBarn = px < -10.3 || px > 112.3 || Math.abs(pz) > 14.3;
+    const atLoftDoor = px > -18 && px < -10 && pz > 1 && pz < 13;
+    if (outsideBarn && !atLoftDoor) return die("No sneaking out! Back to the last horseshoe.", SFX.fall);
+  }
+
+  // Up on the roof, dropping below the ridge means sliding down the slope
   if (state.checkpoint >= 7 && px > -10 && px < 112 && Math.abs(pz) < 14) {
     const roofY = 30.25 - (10 / 14) * Math.abs(pz);
     if (py > roofY - 1.2 && py < roofY - 0.2) return die("Whoa! The pig slid off the roof!", SFX.fall);
@@ -338,11 +348,11 @@ function checkGameplay(dt) {
   if (S) {
     const toPig = vsub(center, S.pos), d = vlength(toPig);
     let seen = false;
-    if (d < S.range && vdot(vscale(toPig, 1 / d), S.dir) > Math.cos(S.cutoff)) {
+    if (state.spawnGrace <= 0 && d < S.range && vdot(vscale(toPig, 1 / d), S.dir) > Math.cos(S.cutoff)) {
       seen = true;
       const dir = vscale(toPig, 1 / d);
       for (const p of level.platforms) {
-        if (!p.solid) continue;
+        if (!p.solid || p.seeThrough) continue;
         if (rayBox(S.pos, dir, vsub(p.center, p.half), vadd(p.center, p.half)) < d - 0.6) { seen = false; break; }
       }
     }
@@ -387,6 +397,7 @@ function step(dt) {
 
   if (state.mode === "playing") {
     state.runTime += dt;
+    state.spawnGrace = Math.max(0, state.spawnGrace - dt);
     updatePlayer(dt, readInput(), camera.yaw, level.events);
     checkGameplay(dt);
   } else if (state.mode === "ending" || state.mode === "won") {
@@ -535,6 +546,7 @@ function updateHUD(dt) {
   const exposure = level.searchlight ? level.searchlight.exposure : 0;
   $("alert").style.opacity = exposure > 0.02 ? 1 : 0;
   $("alertFill").style.width = (exposure * 100) + "%";
+  $("danger").style.opacity = exposure;
 }
 
 function syncSettingsUI() {

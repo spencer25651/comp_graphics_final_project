@@ -23,6 +23,8 @@
       font-weight: bold; color: #ff6a4a; text-shadow: 2px 2px 0 #000; opacity: 0; pointer-events: none; }
     #alertBar { height: 10px; border: 2px solid #ff6a4a; border-radius: 5px; margin-top: 4px; }
     #alertFill { height: 100%; width: 0; background: #ff6a4a; }
+    #danger { position: fixed; inset: 0; opacity: 0; pointer-events: none;
+      background: radial-gradient(ellipse at center, rgba(255, 40, 20, 0) 55%, rgba(255, 40, 20, 0.55) 100%); }
     #fade { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity 0.4s; pointer-events: none;
       display: flex; align-items: center; justify-content: center; font-size: 36px; font-weight: bold; }
     #fade.show { opacity: 0.85; }
@@ -83,6 +85,7 @@
   <div id="hint"></div>
   <div id="toast"></div>
   <div id="alert">SPOTTED!<div id="alertBar"><div id="alertFill"></div></div></div>
+  <div id="danger"></div>
   <div id="fade"><span id="deathMessage"></span></div>
 
   <div id="title" class="screen">

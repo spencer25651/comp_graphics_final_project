@@ -223,8 +223,10 @@ function trough(x, z, top, halfLen, bottom) {
   box([x, top - 0.22, z], [0.6, 0.02, halfLen - 0.12], MAT.water, { shadow: false });
 }
 
-// Wall made of boxes, leaving rectangular holes (windows, doors).
+// Wall made of boxes, leaving rectangular holes [a0, a1, y0, y1, "door"?].
 // axis "x": the wall runs along x at z = fixed; axis "z": runs along z at x = fixed.
+// Windows get bars, and an invisible collider so the pig can't climb out.
+// Only holes marked "door" can be walked through.
 function wall(axis, fixed, a0, a1, y0, y1, holes = []) {
   const piece = (b0, b1, c0, c1) => {
     if (b1 - b0 < 0.01 || c1 - c0 < 0.01) return;
@@ -238,9 +240,30 @@ function wall(axis, fixed, a0, a1, y0, y1, holes = []) {
     piece(h[0], h[1], h[3], y1);
     box(axis === "x" ? [(h[0] + h[1]) / 2, h[2] - 0.1, fixed] : [fixed, h[2] - 0.1, (h[0] + h[1]) / 2],
       axis === "x" ? [(h[1] - h[0]) / 2 + 0.2, 0.12, 0.4] : [0.4, 0.12, (h[1] - h[0]) / 2 + 0.2], MAT.darkBeam);
+    if (h[4] !== "door") windowBars(axis, fixed, h);
     cursor = h[1];
   }
   piece(cursor, a1, y0, y1);
+}
+
+// Wooden bars across a window, plus an invisible pane that stops the pig.
+// The pane is "seeThrough": the floodlight's line-of-sight test ignores it
+// (and, being invisible, it casts no shadow), so light still comes in.
+function windowBars(axis, fixed, [a0, a1, y0, y1]) {
+  const at = (a, y) => axis === "x" ? [a, y, fixed] : [fixed, y, a];
+  const size = (ha, hy) => axis === "x" ? [ha, hy, 0.06] : [0.06, hy, ha];
+  const pane = solid(at((a0 + a1) / 2, (y0 + y1) / 2), size((a1 - a0) / 2, (y1 - y0) / 2), MAT.darkBeam,
+    { invisible: true, camera: false });
+  pane.seeThrough = true;
+  // Vertical bars about every 1.5 units and one cross bar. The big floodlight window
+  // gets sparse bars that cast no shadow: a shadow stripe in the light pool would
+  // look like a safe spot, but the bars don't hide the pig from the farmer.
+  const wide = a1 - a0 > 10;
+  const opts = { name: "Window bar", shadow: !wide };
+  const count = Math.max(1, Math.round((a1 - a0) / (wide ? 3 : 1.5)) - 1);
+  for (let i = 1; i <= count; i++)
+    box(at(a0 + (a1 - a0) * i / (count + 1), (y0 + y1) / 2), size(0.05, (y1 - y0) / 2), MAT.darkBeam, opts);
+  box(at((a0 + a1) / 2, (y0 + y1) / 2), size((a1 - a0) / 2, 0.05), MAT.darkBeam, opts);
 }
 
 // Shaft of sunlight coming down through a hole in the roof
@@ -284,13 +307,22 @@ function buildBarn() {
   // Walls with windows, the searchlight's window and the hayloft door
   wall("x", -W, -10.3, 112.3, -14, EAVE, [[28, 33, 6, 11], [58, 63, 8, 13], [89, 107, 9.5, 15.5]]);
   wall("x", W, -10.3, 112.3, -14, EAVE, [[8, 13, 6, 11], [38, 43, 10, 15], [68, 73, 12, 17], [98, 103, 13, 18]]);
-  wall("z", -10, -13.7, 13.7, -1, EAVE, [[-9, -4, 3, 6], [3, 11, 15.5, EAVE]]);
+  wall("z", -10, -13.7, 13.7, -1, EAVE, [[-9, -4, 3, 6], [3, 11, 15.5, EAVE, "door"]]);
   wall("z", 112, -13.7, 13.7, -14, EAVE, [[-4, 4, 8, 13]]);
 
-  // Triangular gable ends above the walls
-  for (const x of [-10, 112])
+  // Triangular gable ends above the walls. Collision can only use boxes, so each
+  // triangle also gets a stack of invisible boxes, each as wide as the triangle is
+  // halfway up that slice.
+  const GABLE_STEPS = 20;
+  for (const x of [-10, 112]) {
     part(level.root, "Gable", MESH.prism, MAT.barnWall, chain(rotateY(Math.PI / 2), scale(W + 0.3, (RIDGE - EAVE) / 2, 0.3)),
       translate(x, (RIDGE + EAVE) / 2, 0), [(2 * W + 0.6) / 5, 2, 0.12]);
+    const h = (RIDGE - EAVE) / GABLE_STEPS;
+    for (let i = 0; i < GABLE_STEPS; i++) {
+      const mid = EAVE + (i + 0.5) * h;
+      solid([x, mid, 0], [0.3, h / 2, (W + 0.3) * (RIDGE - mid) / (RIDGE - EAVE)], MAT.barnWall, { invisible: true });
+    }
+  }
 
   // Roof: strips of corrugated tin down each slope, with a few missing (holes
   // that let sunbeams in). The roof does not cast shadows by default, so the
@@ -323,14 +355,16 @@ function buildBarn() {
         if (i > 0) lightShaft([(g[0] + g[1]) / 2, y - 0.3, z], (g[1] - g[0]) * 0.32, y / level.sunDir[1] / 2);
     }
 
-  // Roof trusses: tie beam, king post and two rafters every 12 units
+  // Roof trusses every 12 units: a tie beam across the barn at the eaves, a king
+  // post and two rafters. The tie beams, king posts and wall posts are solid; the
+  // sloped rafters stay decoration (they sit up against the roof, out of reach).
   for (let x = -4; x <= 104; x += 12) {
-    box([x, EAVE, 0], [0.3, 0.3, W], MAT.beam);
-    box([x, (RIDGE + EAVE) / 2, 0], [0.25, (RIDGE - EAVE) / 2, 0.25], MAT.beam);
+    solid([x, EAVE, 0], [0.3, 0.3, W], MAT.beam, { camera: false });
+    solid([x, (RIDGE + EAVE) / 2, 0], [0.25, (RIDGE - EAVE) / 2, 0.25], MAT.beam, { camera: false });
     for (const side of [-1, 1]) {
       const d = slope / 2;
       box([x, RIDGE - 0.5 - d * Math.sin(alpha), side * d * Math.cos(alpha)], [0.25, 0.3, d], MAT.beam, { rotation: rotateX(side * alpha) });
-      box([x, EAVE / 2 - 2, side * (W - 0.6)], [0.3, EAVE / 2 + 2, 0.3], MAT.darkBeam);
+      solid([x, EAVE / 2 - 2, side * (W - 0.6)], [0.3, EAVE / 2 + 2, 0.3], MAT.darkBeam, { camera: false });
     }
   }
   box([56, RIDGE - 0.6, 0], [57, 0.3, 0.3], MAT.beam, { name: "Ridge beam" });
@@ -517,15 +551,18 @@ function buildToolCorner() {
   // The floodlight on a pole outside the big south window
   const S = level.searchlight = {
     pos: [98, 14, -19.5], dir: [0, 0, 1], cutoff: 11 * Math.PI / 180, range: 45,
-    color: [7, 8.5, 11], exposure: 0
+    color: [2.5, 4.5, 10], exposure: 0
   };
   box([98, 6.5, -20.2], [0.15, 7.5, 0.15], MAT.darkMetal);
   const lamp = part(level.root, "Floodlight");
   part(lamp, "Housing", MESH.cylinder, MAT.darkMetal, multiply(translate(0, -0.35, 0), scale(0.5, 0.45, 0.5)));
   part(lamp, "Lens", MESH.cylinder, MAT.spotGlass, multiply(translate(0, 0.12, 0), scale(0.42, 0.03, 0.42)));
   const beam = part(level.root, "Floodlight beam", MESH.openCone, MAT.spotBeam);
+  // The aim point sweeps x = 93..106 on the workbench level. The pool of light is
+  // about 2.7 units wide, so its edge stops near x = 90.3, short of the
+  // checkpoint on the hay stack at x = 87.5 (no getting caught as you respawn).
   S.update = t => {
-    const target = [98 + 8.5 * Math.sin(0.5 * t), 8.5, -6.5];
+    const target = [99.5 + 6.5 * Math.sin(0.5 * t), 8.5, -6.5];
     S.dir = vnormalize(vsub(target, S.pos));
     lamp.joint = multiply(translate(...S.pos), alignY(S.dir));
     // open cone: apex (y = 1) at the lamp, opening along -y, which alignY(-dir) turns toward the target
@@ -594,9 +631,16 @@ function buildHayloft() {
   platform([19, 20.6, 7], [4, 0.25, 1.0], MAT.planks);
   checkpoint([17.5, 20.85, 7], [21.5, 20.85, 7.6], Math.PI / 2, 12);
 
-  swing([11, 24.2, 7], 6, 0.45, 1.4, 0, [1.0, 0.15, 1.0]);
-  swing([2, 24.2, 7], 6, 0.45, 1.4, Math.PI, [1.0, 0.15, 1.0]);
-  for (const x of [11, 2]) box([x, 24.4, 7], [0.2, 0.2, 7], MAT.beam);
+  // Two swinging planks on long ropes. They hang low (top at y = 16) so a full
+  // jump between them passes under the tie beam at x = 8 (bottom at y = 19.7),
+  // and each swings in the gap between two tie beams.
+  swing([11.5, 24.2, 7], 8.35, 0.29, 1.2, 0, [1.0, 0.15, 1.0]);
+  swing([2, 24.2, 7], 8.35, 0.29, 1.2, Math.PI, [1.0, 0.15, 1.0]);
+  for (const x of [11.5, 2]) box([x, 24.4, 7], [0.2, 0.2, 7], MAT.beam);
+  // A shelf hung from the roof: a step down from the catwalk to the first plank,
+  // which swings underneath it with room to spare
+  platform([13.6, 18.25, 7], [1.8, 0.15, 1.0], MAT.planks);
+  for (const x of [12.1, 14.6]) for (const z of [6.2, 7.8]) box([x, 21.4, z], [0.03, 3.0, 0.03], MAT.rope, { name: "Shelf rope" });
 
   // Ledge out through the hayloft door
   platform([-8.5, 15, 7], [5.5, 0.5, 3], MAT.planks);
@@ -607,7 +651,7 @@ function buildHayloft() {
   lantern([8, 19.7, 11.5], 1.0);
   lantern([-4, 19.7, 2.5], 1.0);
 
-  addCorn([38.5, 16.6, 6], [35, 16.6, 9], [31.5, 16.6, 5.5], [27, 19.5, 7], [19, 22.2, 7], [11, 19.8, 7], [2, 19.8, 7], [-8, 16.8, 7]);
+  addCorn([38.5, 16.6, 6], [35, 16.6, 9], [31.5, 16.6, 5.5], [27, 19.5, 7], [19, 22.2, 7], [11.5, 17.3, 7], [2, 17.3, 7], [-8, 16.8, 7]);
   hint([41.5, 14, 2], [52.5, 20, 12], "These old floorboards won't hold for long!");
   hint([28, 14, 2], [32.5, 20, 12], "Bounce on the hay to reach the catwalk");
 }

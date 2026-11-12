@@ -185,10 +185,12 @@ void main() {
 
   if (uMode == 3) {
     // Additive light shaft (drawn with blending ONE, ONE): brightest at the
-    // source end, fading along its length and toward its silhouette edges
+    // source end, fading along its length and toward its silhouette edges.
+    // For shafts, uShininess sets how quickly the light fades along the length.
     float along = clamp(0.5 * (vLocal.y + 1.0), 0.0, 1.0);
     float edge = abs(dot(normalize(vNormal), V));
-    fragColor = vec4(uColor * along * along * edge * uAlpha * fogFactor(dist), 1.0);
+    float near = smoothstep(2.0, 6.0, dist);   // fade out right next to the camera so it doesn't haze the view
+    fragColor = vec4(uColor * pow(along, uShininess) * edge * near * uAlpha * fogFactor(dist), 1.0);
     return;
   }
 
@@ -237,10 +239,14 @@ void main() {
     vec3 toSpot = uSpotPos - vWorld;
     float d = length(toSpot);
     vec3 L = toSpot / d;
-    float cone = smoothstep(uSpotCos, uSpotCos + 0.004, dot(-L, uSpotDir));
+    float c = dot(-L, uSpotDir);
+    float cone = smoothstep(uSpotCos, uSpotCos + 0.004, c);
     if (cone > 0.0) {
       float lit = uShadows ? shadowPCF(uSpotShadow, vSpotCoord, uSpotTexel, 0.0004) : 1.0;
-      color += shade(N, V, L, uSpotColor * cone * lit / (1.0 + 0.003 * d * d), albedo);
+      // A brighter band just inside the cone's edge outlines the pool of light,
+      // which is exactly the area where the farmer can see the pig
+      float ring = cone - smoothstep(uSpotCos + 0.005, uSpotCos + 0.011, c);
+      color += shade(N, V, L, uSpotColor * (cone + 4.0 * ring) * lit / (1.0 + 0.003 * d * d), albedo);
     }
   }
 

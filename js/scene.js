@@ -125,6 +125,6 @@ const MAT = {
 
   lanternGlass: material({ mode: 1, color: rgb("#ffcf7a"), emissive: 4, outline: false }),
   spotGlass: material({ mode: 1, color: rgb("#fff4d8"), emissive: 8, outline: false }),
-  shaft: material({ mode: 3, color: [0.55, 0.45, 0.3], alpha: 0.35, outline: false }),
-  spotBeam: material({ mode: 3, color: [0.8, 0.9, 1.0], alpha: 0.9, outline: false })
+  shaft: material({ mode: 3, color: [0.55, 0.45, 0.3], alpha: 0.35, shininess: 2, outline: false }),
+  spotBeam: material({ mode: 3, color: [0.6, 0.85, 1.0], alpha: 1.6, shininess: 0.6, outline: false })
 };
