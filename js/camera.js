@@ -3,6 +3,12 @@
 //   offset = distance * (sin(yaw) cos(pitch), sin(pitch), cos(yaw) cos(pitch))
 // A ray cast from the target toward the camera stops it in front of walls.
 
+// Near and far clipping planes. Depth precision is spent mostly close to the near
+// plane: the smallest depth step at distance z is about z^2 / (near * 2^24) with a
+// 24-bit depth buffer, so doubling `near` halves it everywhere. 0.2 still sits
+// inside the 0.35 gap the camera keeps from walls; `far` barely matters.
+const CAMERA_NEAR = 0.2, CAMERA_FAR = 1000;
+
 const camera = {
   yaw: -Math.PI / 2, pitch: 0.3, distance: 7.5, currentDistance: 7.5,
   fov: 55 * Math.PI / 180,
@@ -15,7 +21,7 @@ function setCameraShot(pos, target) {
   camera.pos = pos;
   camera.target = target;
   camera.view = lookAt(pos, target);
-  camera.projection = perspective(camera.fov, canvas.width / canvas.height, 0.1, 1000);
+  camera.projection = perspective(camera.fov, canvas.width / canvas.height, CAMERA_NEAR, CAMERA_FAR);
   camera.viewProj = multiply(camera.projection, camera.view);
 }
 
@@ -61,6 +67,6 @@ function updateCamera(dt, look, follow = true) {
 
   camera.pos = vadd(camera.target, vscale(dir, camera.currentDistance));
   camera.view = lookAt(camera.pos, camera.target);
-  camera.projection = perspective(camera.fov, canvas.width / canvas.height, 0.1, 1000);
+  camera.projection = perspective(camera.fov, canvas.width / canvas.height, CAMERA_NEAR, CAMERA_FAR);
   camera.viewProj = multiply(camera.projection, camera.view);
 }

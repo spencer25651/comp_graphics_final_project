@@ -210,14 +210,16 @@ function hayPile(center, half, bounce) {
   return p;
 }
 
-// Metal water trough: a base, four rims and a scrolling water surface
+// Metal water trough: a base, four rims and a scrolling water surface.
+// The base is a hair smaller than the rims and the end rims fit between the side
+// rims, so no two outside faces share a plane (that would z-fight).
 function trough(x, z, top, halfLen, bottom) {
   const parts = [
-    [[x, (bottom + top - 0.25) / 2, z], [0.75, (top - 0.25 - bottom) / 2, halfLen]],
+    [[x, (bottom + top - 0.25) / 2, z], [0.73, (top - 0.25 - bottom) / 2, halfLen - 0.02]],
     [[x - 0.67, top - 0.3, z], [0.08, 0.3, halfLen]],
     [[x + 0.67, top - 0.3, z], [0.08, 0.3, halfLen]],
-    [[x, top - 0.3, z - halfLen + 0.08], [0.75, 0.3, 0.08]],
-    [[x, top - 0.3, z + halfLen - 0.08], [0.75, 0.3, 0.08]]
+    [[x, top - 0.3, z - halfLen + 0.08], [0.59, 0.3, 0.08]],
+    [[x, top - 0.3, z + halfLen - 0.08], [0.59, 0.3, 0.08]]
   ];
   for (const [c, h] of parts) solid(c, h, MAT.metal, { camera: false });
   box([x, top - 0.22, z], [0.6, 0.02, halfLen - 0.12], MAT.water, { shadow: false });
@@ -251,7 +253,7 @@ function wall(axis, fixed, a0, a1, y0, y1, holes = []) {
 // (and, being invisible, it casts no shadow), so light still comes in.
 function windowBars(axis, fixed, [a0, a1, y0, y1]) {
   const at = (a, y) => axis === "x" ? [a, y, fixed] : [fixed, y, a];
-  const size = (ha, hy) => axis === "x" ? [ha, hy, 0.06] : [0.06, hy, ha];
+  const size = (ha, hy, depth = 0.06) => axis === "x" ? [ha, hy, depth] : [depth, hy, ha];
   const pane = solid(at((a0 + a1) / 2, (y0 + y1) / 2), size((a1 - a0) / 2, (y1 - y0) / 2), MAT.darkBeam,
     { invisible: true, camera: false });
   pane.seeThrough = true;
@@ -263,7 +265,8 @@ function windowBars(axis, fixed, [a0, a1, y0, y1]) {
   const count = Math.max(1, Math.round((a1 - a0) / (wide ? 3 : 1.5)) - 1);
   for (let i = 1; i <= count; i++)
     box(at(a0 + (a1 - a0) * i / (count + 1), (y0 + y1) / 2), size(0.05, (y1 - y0) / 2), MAT.darkBeam, opts);
-  box(at((a0 + a1) / 2, (y0 + y1) / 2), size((a1 - a0) / 2, 0.05), MAT.darkBeam, opts);
+  // the cross bar is a little thicker, so its faces sit in front of the vertical bars'
+  box(at((a0 + a1) / 2, (y0 + y1) / 2), size((a1 - a0) / 2, 0.05, 0.08), MAT.darkBeam, opts);
 }
 
 // Shaft of sunlight coming down through a hole in the roof
@@ -299,9 +302,13 @@ function chicken(y, z, x0, x1) {
 function buildBarn() {
   const W = 14, EAVE = 20, RIDGE = 30;
 
-  // Pen floor; beyond x = 20 there is only the cellar far below
-  solid([5, -0.5, 0], [15.3, 0.5, 14], MAT.floor);
-  box([20.1, -7, 0], [0.2, 7, 14], MAT.stone);
+  // Pen floor; beyond x = 20 there is only the cellar far below.
+  // Faces that line up exactly with another box's faces z-fight (the two depths are
+  // equal, so rounding picks a different winner per pixel and the surface flickers).
+  // So the floor ends just inside the west wall, and the cellar's stone lip sits a
+  // little lower than the floor and sticks out a little past its edge.
+  solid([5, -0.5, 0], [15.25, 0.5, 14], MAT.floor);
+  box([20.15, -7.05, 0], [0.2, 7, 14], MAT.stone);
   box([66, -14.5, 0], [46.3, 0.5, 14], MAT.mud);
 
   // Walls with windows, the searchlight's window and the hayloft door
@@ -315,8 +322,10 @@ function buildBarn() {
   // halfway up that slice.
   const GABLE_STEPS = 20;
   for (const x of [-10, 112]) {
-    part(level.root, "Gable", MESH.prism, MAT.barnWall, chain(rotateY(Math.PI / 2), scale(W + 0.3, (RIDGE - EAVE) / 2, 0.3)),
-      translate(x, (RIDGE + EAVE) / 2, 0), [(2 * W + 0.6) / 5, 2, 0.12]);
+    // (drawn W wide so its slopes run parallel to the roof, just under it; any
+    // wider and they would cross the roof's underside and z-fight along the line)
+    part(level.root, "Gable", MESH.prism, MAT.barnWall, chain(rotateY(Math.PI / 2), scale(W, (RIDGE - EAVE) / 2, 0.3)),
+      translate(x, (RIDGE + EAVE) / 2, 0), [2 * W / 5, 2, 0.12]);
     const h = (RIDGE - EAVE) / GABLE_STEPS;
     for (let i = 0; i < GABLE_STEPS; i++) {
       const mid = EAVE + (i + 0.5) * h;
@@ -343,11 +352,18 @@ function buildBarn() {
       const gaps = holes[side + "," + i] || [];
       // Each strip is split at x = 80.5: the roof over the Tool Corner always casts
       // shadows, so that corner stays dim and the farmer's floodlight stands out
-      const cuts = [-11.5, ...gaps.flat(), 80.5, 113.5].sort((a, b) => a - b);
+      // (every other strip also reaches a little further past the gables, so the
+      // end faces of two overlapping strips aren't in the same plane either)
+      const reach = i % 2 ? 0.04 : 0;
+      const cuts = [-11.5 - reach, ...gaps.flat(), 80.5, 113.5 + reach].sort((a, b) => a - b);
       for (let c = 0; c + 1 < cuts.length; c++) {
         const [x0, x1] = [cuts[c], cuts[c + 1]];
         if (gaps.some(g => g[0] === x0)) continue;
-        const node = box([(x0 + x1) / 2, y, z], [(x1 - x0) / 2, 0.1, stripW / 2 + 0.03], MAT.roof, { rotation: rotateX(side * alpha), shadow: false });
+        // Neighboring strips overlap a little so no light leaks between them. Every
+        // other strip is slightly thicker, so in the overlap its faces sit just
+        // above and below its neighbor's instead of in the same plane (no z-fighting).
+        const thick = i % 2 ? 0.106 : 0.1;
+        const node = box([(x0 + x1) / 2, y, z], [(x1 - x0) / 2, thick, stripW / 2 + 0.03], MAT.roof, { rotation: rotateX(side * alpha), shadow: false });
         node.alwaysShadow = x0 >= 80.5;
         level.roof.push(node);
       }
@@ -364,7 +380,8 @@ function buildBarn() {
     for (const side of [-1, 1]) {
       const d = slope / 2;
       box([x, RIDGE - 0.5 - d * Math.sin(alpha), side * d * Math.cos(alpha)], [0.25, 0.3, d], MAT.beam, { rotation: rotateX(side * alpha) });
-      solid([x, EAVE / 2 - 2, side * (W - 0.6)], [0.3, EAVE / 2 + 2, 0.3], MAT.darkBeam, { camera: false });
+      // wall posts a touch wider than the tie beam, so their sides don't share a plane
+      solid([x, EAVE / 2 - 2, side * (W - 0.6)], [0.33, EAVE / 2 + 2, 0.3], MAT.darkBeam, { camera: false });
     }
   }
   box([56, RIDGE - 0.6, 0], [57, 0.3, 0.3], MAT.beam, { name: "Ridge beam" });
@@ -381,7 +398,7 @@ function buildBarn() {
 function buildPen() {
   checkpoint([-5, 0, -6.5], [-6.5, 0, -9.5], -Math.PI / 2, -5);
 
-  solid([5, 1.5, 0], [15.3, 1.5, 0.2], MAT.planks);                // wall between the pen and the rest of the floor
+  solid([5, 1.5, 0], [15.25, 1.5, 0.2], MAT.planks);               // wall between the pen and the rest of the floor
   box([-1, 0.015, -9], [2.2, 0.02, 1.8], MAT.mud, { shadow: false });
   box([5.5, 0.015, -3], [1.5, 0.02, 1.1], MAT.mud, { shadow: false });
 
@@ -395,7 +412,7 @@ function buildPen() {
   solid([10.5, 0.6, -4], [1.0, 0.6, 0.8], MAT.bale);
   solid([12.6, 1.2, -4.6], [0.9, 1.2, 0.8], MAT.bale);
   solid([14, 1.6, -7], [0.25, 1.6, 7], MAT.planks);                  // the pen gate: too tall to jump from the floor
-  box([14, 3.25, -7], [0.32, 0.08, 7], MAT.darkBeam);
+  box([14, 3.25, -7], [0.32, 0.08, 7.05], MAT.darkBeam);
 
   // props
   for (const [x, z] of [[-8.5, -12.5], [-7, -12.6], [-8.6, -11.2]]) sack(level.root, [x, 0, z], x);
@@ -433,7 +450,8 @@ function buildStables() {
   for (const [x, top] of [[23, 1.5], [27, 2.5]]) {
     platform([x, top - 0.15, -6.5], [0.5, 0.15, 5.5], MAT.beam);
     box([x, top - 1.5, -6.5], [0.12, 1.2, 5.5], MAT.planks);
-    for (const z of [-11.7, -1.3]) box([x, (top - 14) / 2, z], [0.18, (top + 14) / 2, 0.18], MAT.darkBeam);
+    // posts stop under the cap (their tops were flush with it and flickered)
+    for (const z of [-11.7, -1.3]) box([x, (top - 14.3) / 2, z], [0.18, (top + 13.7) / 2, 0.18], MAT.darkBeam);
   }
   trough(31, -7, 2.0, 2.5, 1.25);
   for (const z of [-9, -5]) box([31, -6, z], [0.12, 7.3, 0.12], MAT.beam);
@@ -543,7 +561,7 @@ function buildToolCorner() {
 
   hoist(109.5, -6, -10.5, 8.25, 15.25, 0.6);
 
-  platform([109.5, 15.25, 0.25], [1.2, 0.25, 3.75], MAT.planks);
+  platform([109.5, 15.25, 0], [1.2, 0.25, 3.5], MAT.planks);         // meets the landing at z = 3.5 (no overlap)
   platform([104.6, 15.25, 7.5], [6.1, 0.25, 4.0], MAT.planks);
   for (const [x, z] of [[99, 4], [99, 11], [109, 11], [109.5, 0]]) box([x, 0.5, z], [0.2, 14.5, 0.2], MAT.darkBeam);
   checkpoint([104, 15.5, 7.5], [100, 15.5, 10.5], Math.PI / 2, 9);
@@ -687,7 +705,7 @@ function buildRoof() {
   }
 
   // The ridge walkway, broken where the boards rotted through
-  const cuts = [-11.6, ...RIDGE_GAPS.flat(), 113.5];
+  const cuts = [-11.6, ...RIDGE_GAPS.flat(), 113.6];   // ends past the roof strips (x = 113.5), not flush with them
   for (let c = 0; c + 1 < cuts.length; c += 2)
     platform([(cuts[c] + cuts[c + 1]) / 2, RIDGE_TOP - 0.15, 0], [(cuts[c + 1] - cuts[c]) / 2, 0.15, 0.75], MAT.darkBeam);
 
@@ -783,7 +801,7 @@ function buildSilo() {
 
   // The duck pond around the silo, and the dock out of it
   box([124.3, 0.03, 0], [11.8, 0.03, 12.7], MAT.mud, { shadow: false });
-  box([124.3, 0.1, 0], [11.8, 0.05, 12], MAT.water, { shadow: false });
+  box([124.3, 0.1, 0], [11.75, 0.05, 12], MAT.water, { shadow: false });   // inside the mud's edge, not flush with it
   hazard([124.3, 0.2, 0], [11.8, 0.4, 12], "Splash! Pigs can't swim.", "splash");
   // falling past the pond, to the grass on either side, is also too far
   for (const s of [-1, 1]) hazard([124.3, 0.2, s * 26], [11.8, 0.4, 14], "Thud! That was a long way down.", "fall");
@@ -792,7 +810,7 @@ function buildSilo() {
     part(level.root, "Reed", MESH.cylinder, MAT.husk, scale(0.04, 0.7, 0.04), translate(126.5 + r * Math.cos(a), 0.7, r * Math.sin(a) * 1.2));
   }
   platform([last[0] + 4.5, 0.75, last[2]], [3.1, 0.15, 1.3], MAT.planks);
-  for (const dx of [2, 4.5, 7]) box([last[0] + dx, 0.2, last[2] + 1.2], [0.1, 0.5, 0.1], MAT.darkBeam, { name: "Dock post" });
+  for (const dx of [2, 4.5, 7]) box([last[0] + dx, 0.2, last[2] + 1.23], [0.1, 0.5, 0.1], MAT.darkBeam, { name: "Dock post" });
 
   hint([114, 28, -2], [121, 32, 2], "Work your way down around the silo. Pigs can't swim!");
 }
@@ -815,7 +833,9 @@ function buildFarmyard() {
   }
   const railFence = (x, z0, z1) => {
     solid([x, 0.55, (z0 + z1) / 2], [0.12, 0.55, (z1 - z0) / 2], MAT.beam, { invisible: true, camera: false });
-    for (let z = z0; z <= z1 + 0.01; z += 2.2) box([x, 0.6, z], [0.1, 0.6, 0.1], MAT.beam);
+    // (no post where the tall side fence already has one: two posts in the same spot z-fight)
+    for (let z = z0; z <= z1 + 0.01; z += 2.2)
+      if (Math.abs(Math.abs(z) - YARD.z) > 0.01) box([x, 0.6, z], [0.1, 0.6, 0.1], MAT.beam);
     for (const y of [0.45, 0.95]) box([x, y, (z0 + z1) / 2], [0.05, 0.07, (z1 - z0) / 2], MAT.beam);
   };
   railFence(YARD.x0, -YARD.z, YARD.z);

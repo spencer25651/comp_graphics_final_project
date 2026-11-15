@@ -8,7 +8,7 @@ weathervane, works its way down the outside of the silo, and outruns the farm do
 open gate.
 
 This document explains how the game works and where each computer graphics technique
-from the course lives in the code. File references look like `js/shaders.js:128`.
+from the course lives in the code. File references look like `js/shaders.js:129`.
 
 ---
 
@@ -73,14 +73,14 @@ Scripts load in this order (`index.html`), and each one can use everything loade
 
 ### One frame, start to finish
 
-`frame()` in `js/game.js:422`:
+`frame()` in `js/game.js:428`:
 
-1. **Physics in fixed steps.** `step()` runs at exactly 1/120 s per step (`js/game.js:429`) no matter
+1. **Physics in fixed steps.** `step()` runs at exactly 1/120 s per step (`js/game.js:435`) no matter
    the frame rate, so jumps are the same height on a 60 Hz or a 144 Hz monitor. Each step it
    animates the level, moves the pig, checks pickups/hazards/checkpoints, animates the pig's
    joints and updates particles.
 2. **Camera.** `updateCamera()` builds the view and projection matrices.
-3. **Render** (`renderFrame()`, `js/game.js:463`):
+3. **Render** (`renderFrame()`, `js/game.js:476`):
    1. walk the scene graph once to get every object's world matrix (`collectDrawItems`)
    2. render the **sun shadow map** and the **floodlight shadow map**
    3. main pass: sky, then every lit object, then toon outlines, then light shafts
@@ -143,7 +143,7 @@ root (position + facing)
 Other hierarchies:
 - **Chickens** (`js/models.js:141`): body, then head pivot (pecking), wings (flapping), legs (walking).
 - **Lanterns** (`js/models.js:115`): hook, then swing pivot, then chain and body, then cap, glass and wires.
-  The lantern's **point light position is read from the body's world matrix** (`js/game.js:471`),
+  The lantern's **point light position is read from the body's world matrix** (`js/game.js:485`),
   so the light swings with the lantern, just like the HW5 lamp's spotlight.
 - **Rope swings** (`js/level.js:134`): pivot, then arm (rotates by a pendulum angle θ), then ropes and seat.
   The seat's joint counter-rotates by -θ so the board stays level. The seat's **collision box** is
@@ -167,7 +167,7 @@ offset = distance * (sin(yaw) cos(pitch), sin(pitch), cos(yaw) cos(pitch))
   on frame rate, `js/math.js:130`). It is fast sideways and slower vertically, so jumps don't jerk the view.
 - **Camera collision:** a ray is cast from the pig toward the camera and tested against every big
   box with the **slab method** (`rayBox`, `js/math.js:175`). The roof slopes are tested as planes by
-  solving `dot(n, target + t·dir) = c` for `t` (`js/camera.js:47`), from below inside the barn and
+  solving `dot(n, target + t·dir) = c` for `t` (`js/camera.js:53`), from below inside the barn and
   from above on the roof. The silo has an invisible camera-only box. The camera stops just in
   front of whatever it hits.
 - Movement is **camera-relative:** W moves the pig toward wherever the camera is looking (`js/physics.js:42`).
@@ -179,35 +179,35 @@ All lighting happens in the fragment shader `LIT_FS` (`js/shaders.js:68`), in wo
 | Light | Type | Notes |
 | --- | --- | --- |
 | Sun | directional | shadow-mapped; direction `level.sunDir` |
-| Sky/ground | hemisphere ambient | blends a sky color and a ground bounce color by `N.y` (`js/shaders.js:213`) |
-| Lanterns (19 in the level) | point lights | the 8 nearest are sent each frame (`js/game.js:472`) |
+| Sky/ground | hemisphere ambient | blends a sky color and a ground bounce color by `N.y` (`js/shaders.js:215`) |
+| Lanterns (19 in the level) | point lights | the 8 nearest are sent each frame (`js/game.js:486`) |
 | Farmer's floodlight | spotlight | shadow-mapped, cold blue-white, sweeps back and forth |
 
-**Blinn-Phong** (`shade()`, `js/shaders.js:140`): diffuse is `max(N·L, 0)`, and specular is
-`(N·H)^shininess` with the half vector `H = normalize(L + V)` (`js/shaders.js:142`). Each material
+**Blinn-Phong** (`shade()`, `js/shaders.js:141`): diffuse is `max(N·L, 0)`, and specular is
+`(N·H)^shininess` with the half vector `H = normalize(L + V)` (`js/shaders.js:143`). Each material
 sets its own `specular` and `shininess`. Wet mud, water and metal are shiny, while hay and burlap
 are almost matte.
 
-**Point light attenuation** (`js/shaders.js:228`): `1 / (1 + k·d²)`, multiplied by a smooth window
+**Point light attenuation** (`js/shaders.js:230`): `1 / (1 + k·d²)`, multiplied by a smooth window
 `(1 - (d/range)⁴)²` that reaches exactly 0 at the light's range. Because of that window, a lantern
 can drop out of the "nearest 8" list without its light visibly popping off. This is a simple form
 of **light culling**: the shader loops over 8 lights instead of all 19.
 
-**Spotlight** (`js/shaders.js:238`): a fragment is inside the cone when `dot(-L, spotDir) > cos(cutoff)`.
+**Spotlight** (`js/shaders.js:240`): a fragment is inside the cone when `dot(-L, spotDir) > cos(cutoff)`.
 `smoothstep` softens the edge. A brighter band just inside the cone's edge
 (`cone - smoothstep(...)`) outlines the pool of light, so the player can see exactly where the farmer
 can see them. The light is a cold blue so its pool stands out from the warm sunlight and lanterns.
 The sweep is limited so the pool never reaches the checkpoint on the hay stack, and for 1.5 s after
 any respawn the floodlight can't spot the pig (`state.spawnGrace` in `js/game.js`).
 
-**Two-sided lighting:** open shapes flip their normal on back faces (`gl_FrontFacing`, `js/shaders.js:211`).
+**Two-sided lighting:** open shapes flip their normal on back faces (`gl_FrontFacing`, `js/shaders.js:213`).
 
 ### 3.5 Shading modes: Phong vs. toon
 
 Press **T**. In toon mode (`uToon`):
-- diffuse is quantized into 3 bands, and specular becomes a hard on/off highlight (`js/shaders.js:140`)
+- diffuse is quantized into 3 bands, and specular becomes a hard on/off highlight (`js/shaders.js:141`)
 - shadows become hard-edged (`step(0.5, lit)`)
-- **Ink outlines** use the **inverted hull** method (`js/renderer.js:256`). Each object is drawn a
+- **Ink outlines** use the **inverted hull** method (`js/renderer.js:257`). Each object is drawn a
   second time, pushed outward a little along `aOutline`, in black, with **front faces culled**.
   Only the back of the inflated shell survives, and it peeks out around the silhouette.
   - `aOutline` is the vertex position for convex shapes. A cube corner (1,1,1) therefore moves out
@@ -248,7 +248,7 @@ numbers, so it looks identical every run.
 - **Anisotropic filtering** (when available) keeps floors sharp at grazing angles.
 
 **Texture animation:** water and the conveyor belt scroll their uvs over time with `uUVOffset`
-(`js/level.js:956`). The belt scrolls at exactly the speed it pushes the pig, so the texture matches the motion.
+(`js/level.js:976`). The belt scrolls at exactly the speed it pushes the pig, so the texture matches the motion.
 
 **Textures modulate lighting:** `albedo = materialColor * texture(...)`. That's how a nearly-white
 pig-skin texture with brown splotches becomes a pink, muddy pig.
@@ -266,9 +266,9 @@ framebuffer that has no color buffer.
 
 Details:
 - **Sun:** a directional light, so the projection is **orthographic**. It covers a 60x60 area
-  centered on the pig (`sunShadowMatrix`, `js/game.js:454`). That gives about 3 cm per shadow-map
+  centered on the pig (`sunShadowMatrix`, `js/game.js:460`). That gives about 3 cm per shadow-map
   texel, instead of spreading 2048 texels over the whole 120-unit barn.
-- **Texel snapping** (`js/game.js:459`): the light view is shifted by a fraction of a texel so the
+- **Texel snapping** (`js/game.js:465`): the light view is shifted by a fraction of a texel so the
   shadow-map grid stays fixed in the world while the box follows the pig. Without this, shadow edges
   crawl and shimmer as you move.
 - **Floodlight:** a spotlight, so it uses a **perspective** projection. It is rendered only when the
@@ -276,7 +276,7 @@ Details:
   gameplay's line-of-sight ray agree (3.10).
 - **Hardware comparison:** the texture uses `TEXTURE_COMPARE_MODE` (`js/renderer.js:111`) and the
   shader samples it with a `sampler2DShadow`, which returns the lit fraction directly, with free 2x2 filtering.
-- **PCF** (percentage-closer filtering, `js/shaders.js:128`): average a 3x3 block of comparisons
+- **PCF** (percentage-closer filtering, `js/shaders.js:129`): average a 3x3 block of comparisons
   for soft edges.
 - **Shadow acne:** surfaces wrongly shadowing themselves because of limited depth precision. It is
   fixed with `polygonOffset` in the depth pass (`js/renderer.js:135`) plus a **slope-scaled bias**
@@ -289,32 +289,72 @@ Details:
 
 ### 3.8 Color pipeline: fog, tone mapping, gamma
 
-At the end of the fragment shader (`finalColor`, `js/shaders.js:164`):
+At the end of the fragment shader (`finalColor`, `js/shaders.js:165`):
 
 1. **Exponential-squared fog:** `mix(fogColor, color, exp(-(density·dist)²))`. Density changes per
-   section (dustier in the hay storage and loft) and nearly clears outside.
-2. **Height fog** darkens everything below the barn floor (`js/shaders.js:166`), so the cellar reads
+   section (dustier in the hay storage and loft) and nearly clears outside, where the haze also
+   turns from dusty brown to sky blue-grey. Whether the pig is inside is tested against the walls
+   **and the sloped roof** (`insideBarn`, `js/game.js:472`: `y + 10|z|/14 < 30`), so the hayloft up
+   near the ridge still counts as inside. Both the density and the color ease toward their new
+   values with `damp()` (`js/game.js:505-508`), so stepping out the loft door fades the haze
+   over about a second instead of switching it in one frame.
+2. **Height fog** darkens everything below the barn floor (`js/shaders.js:167`), so the cellar reads
    as a dark pit.
-3. **Tone mapping** (ACES filmic fit, `js/shaders.js:153`): lanterns and sunlight produce values
+3. **Tone mapping** (ACES filmic fit, `js/shaders.js:154`): lanterns and sunlight produce values
    above 1. Tone mapping rolls them off smoothly instead of clipping to flat white.
 4. **Gamma:** `pow(color, 1/2.2)` converts linear light back to sRGB for the monitor.
 
 Material colors are written as hex sRGB colors and converted to linear by `rgb()` (`js/math.js:143`).
 
+### 3.8b Depth precision and z-fighting
+
+The depth buffer stores 24 bits per pixel, and a perspective projection spends most of that
+precision near the camera: the smallest depth difference it can tell apart at distance `z` is about
+`z² / (near · 2²⁴)`. When two surfaces are **in the same plane** (or closer together than that
+step), rounding picks a different winner from pixel to pixel and frame to frame, and the surface
+flickers between the two. That is **z-fighting**. It is fixed two ways:
+
+- **More precision:** the near plane is 0.2 instead of 0.1 (`CAMERA_NEAR`, `js/camera.js:10`), which
+  halves the smallest step everywhere. The camera already stays 0.35 away from walls, so nothing
+  gets clipped.
+- **No shared planes:** wherever two boxes had faces in exactly the same plane, one was nudged a
+  few millimeters so it sits clearly in front:
+  - the floor ends just inside the west wall
+  - the cellar's stone lip sits lower than the floor and sticks out past its edge
+  - stall posts stop under their cap beams
+  - trough rims fit around the base instead of lining up with it
+  - wall posts are a little wider than the tie beams they hold up
+  - a window's cross bar is a little thicker than its vertical bars
+  - the pond water sits inside the mud's edge
+  - the two loft platforms meet instead of overlapping
+  - the farmyard fences don't put two posts in the same spot
+- **Roof strips** overlap their neighbors so no light leaks between them. In each overlap,
+  every other strip is slightly thicker and reaches a little further past the gables
+  (`js/level.js:355-366`), so neighboring strips never share a face. The gable triangles are also
+  exactly as wide as the roof slope, so they run parallel to it just underneath instead of
+  crossing it.
+
+**How the problem spots were found:** z-fighting is the only thing that changes when the same
+scene is drawn in a different order. So each view was rendered twice, once with the draw list
+reversed, and the pixels that changed were marked. Before the fixes a single view near the cellar
+had over 20,000 flickering pixels. After them, about 300 test views around the level have only a
+few scattered pixels where two surfaces cross at an angle. That is normal at any edge where one
+shape pokes through another, and it doesn't flicker.
+
 ### 3.9 Blending, particles and light shafts
 
-- **Light shafts** (`lightShaft`, `js/level.js:270`) and the **floodlight beam** are cylinder/cone
+- **Light shafts** (`lightShaft`, `js/level.js:273`) and the **floodlight beam** are cylinder/cone
   meshes aimed along the light with `alignY`. They are drawn with **additive blending**
-  (`gl.blendFunc(ONE, ONE)`, `js/renderer.js:272`) and no depth writes. Their brightness fades along
+  (`gl.blendFunc(ONE, ONE)`, `js/renderer.js:273`) and no depth writes. Their brightness fades along
   the beam and toward the silhouette (`|N·V|`), which looks like glowing dusty air. This is the same
   trick as the HW5 lamp beam.
 - **Particles** (`js/particles.js`): a CPU system with velocity, gravity, drag and lifetime, using
   Euler integration. All live particles are packed into one buffer (`packParticles`) and drawn as
   `GL_POINTS`:
-  - `gl_PointSize = size · scale / w` makes far particles smaller (perspective, `js/shaders.js:286`)
-  - the fragment shader uses `gl_PointCoord` to cut a soft round sprite out of the square point (`js/shaders.js:297`)
+  - `gl_PointSize = size · scale / w` makes far particles smaller (perspective, `js/shaders.js:288`)
+  - the fragment shader uses `gl_PointCoord` to cut a soft round sprite out of the square point (`js/shaders.js:299`)
   - dust and hay use normal alpha blending, while sparkles and dust motes are **additive**
-    (`js/renderer.js:317`). Particles skip depth writes, so they don't block each other.
+    (`js/renderer.js:318`). Particles skip depth writes, so they don't block each other.
   - Effects: floating dust motes, landing puffs scaled by impact speed, hay bursts from bounces and
     crumbling bales, corn sparkles, feathers from chickens, and confetti when you win.
 
@@ -327,17 +367,17 @@ Material colors are written as hex sRGB colors and converted to linear by `rgb()
     standing on it is moved by the same amount. That's how you ride the swing, tray, cart, trolley and hoist.
   - **Step-up:** ledges up to 0.35 high are climbed automatically (`js/physics.js:160`).
 - **Keeping the pig in the barn:** every window except the hayloft door has bars and an invisible
-  pane the pig collides with (`windowBars`, `js/level.js:252`). The pane is marked `seeThrough`, so
+  pane the pig collides with (`windowBars`, `js/level.js:254`). The pane is marked `seeThrough`, so
   the floodlight's line-of-sight ray ignores it, and since it's invisible it casts no shadow. As a
   safety net, if the pig is ever outside the barn before the roof checkpoint (other than on the ledge
-  outside the hayloft door), it goes back to its last horseshoe (`js/game.js:267`).
+  outside the hayloft door), it goes back to its last horseshoe (`js/game.js:273`).
 - **Collision for shapes that aren't boxes:** the triangular gable walls get a stack of 20 thin
-  invisible boxes, each as wide as the triangle is halfway up that slice (`js/level.js:313`).
-  The roof trusses' tie beams, king posts and wall posts are solid boxes too (`js/level.js:358`).
+  invisible boxes, each as wide as the triangle is halfway up that slice (`js/level.js:320`).
+  The roof trusses' tie beams, king posts and wall posts are solid boxes too (`js/level.js:374`).
   The hayloft's swinging planks hang low enough that a full jump between them passes under the tie
   beam overhead.
 - **Ray casting:** `rayBox()` (slab method) is used for the camera collision and for the
-  **floodlight's line of sight** (`js/game.js:356`). The pig is "seen" when it is inside the cone and
+  **floodlight's line of sight** (`js/game.js:362`). The pig is "seen" when it is inside the cone and
   the ray from the light to the pig hits no box first. This is the same ray-object intersection used
   in ray tracing, applied to gameplay. The ray-tracing assignment's ray-box and ray-plane code could
   replace or extend these functions.
@@ -352,11 +392,11 @@ Material colors are written as hex sRGB colors and converted to linear by `rgb()
   the way it flies: its heading is the difference between `path(t + 0.05)` and `path(t)`, turned
   into a yaw with `atan2`. A hit knocks the pig along that heading.
 - **Weathervane** (`createWeathervane`, `js/models.js:266`): a hierarchy (post, then spinning
-  arm, then arrowhead and tail fin, with a rooster on top). The hit test (`js/game.js:325`) treats
+  arm, then arrowhead and tail fin, with a rooster on top). The hit test (`js/game.js:331`) treats
   the arm as a line segment at one height. With `d` = the arm's direction and `r` = the pig
   relative to the post, `|d × r|` is the pig's distance from the arm, and `d · r` is how far
   along the arm it is.
-- **Farm dog** (`createDog`, `js/models.js:216`; behavior in `updateDog`, `js/level.js:963`):
+- **Farm dog** (`createDog`, `js/models.js:216`; behavior in `updateDog`, `js/level.js:983`):
   a hierarchical model with a trotting gait, flopping ears and a wagging tail. It chases the pig
   while the pig is on the ground, and waits underneath, barking, when the pig climbs onto
   something. It moves with `slideBox()` (`js/physics.js:114`), the same axis-at-a-time box
@@ -364,26 +404,26 @@ Material colors are written as hex sRGB colors and converted to linear by `rgb()
 - **Round collision** (`pushOutOfCylinders`, `js/physics.js:100`): the silo is a cylinder, so a
   box would be a poor fit. If the pig's center is closer to the silo's axis than radius + half
   the pig's width, it is pushed straight out along the radius.
-- **Falling off the roof** (`js/game.js:276`): the roof slopes are the planes
+- **Falling off the roof** (`js/game.js:282`): the roof slopes are the planes
   `y = 30.25 - (10/14)|z|`. Once the pig drops just below that surface, it has slid off.
 
 ### 3.12 The ending cutscene and score
 
-When the pig steps through the farm gate, `win()` (`js/game.js:176`) switches the game into an
+When the pig steps through the farm gate, `win()` (`js/game.js:182`) switches the game into an
 `"ending"` mode:
 
 - **The pig runs by itself, with the same physics as normal play.** `runEnding()`
-  (`js/game.js:195`) calls `updatePlayer` with made-up input: "forward" held, and a
+  (`js/game.js:201`) calls `updatePlayer` with made-up input: "forward" held, and a
   camera yaw that points at the forest (`atan2(-dx, -dz)`), plus two scheduled hops. Collisions,
   the walk cycle, squash and stretch and the dust puffs all keep working with no extra code.
-- **The camera shot** (`updateEndingCamera`, `js/game.js:209`): the orbit
-  camera is replaced by a fixed shot (`setCameraShot`, `js/camera.js:14`). Its position is
+- **The camera shot** (`updateEndingCamera`, `js/game.js:215`): the orbit
+  camera is replaced by a fixed shot (`setCameraShot`, `js/camera.js:20`). Its position is
   interpolated from a low spot beside the gate to a high spot above the yard, eased with
   smoothstep `s = 3k² - 2k³` so the crane starts and stops gently. Its aim follows the pig with
   `damp`, so the pig stays framed as it shrinks into the forest.
 - **Letterbox bars** are two HTML bars whose height animates (CSS transition) while the body has the
   `cinematic` class. The HUD hides, a "FREE!" banner shows, and the dog runs to the gate and barks.
-- **Results** (`showResults`, `js/game.js:217`): after 6.5 s (or right away with
+- **Results** (`showResults`, `js/game.js:223`): after 6.5 s (or right away with
   Enter, Space or a click) the results card appears over the forest:
 
   | Part | Points |
@@ -442,6 +482,6 @@ the real `updatePlayer` and `checkGameplay` from one checkpoint to the next.
   `platform(center, halfSize, material)` makes a solid box, and `mover`, `crumbling`, `swing`,
   `trolley`, `hoist` and `hayPile` make the special ones.
 - **Jump physics:** `MOVE` in `js/physics.js:10`. Jump height is `jump² / (2·gravity)` = 2.25 units.
-- **Lighting:** sun color and ambient values are in `renderFrame()` (`js/game.js:463`), and
+- **Lighting:** sun color and ambient values are in `renderFrame()` (`js/game.js:476`), and
   per-section fog density is in `level.sections`.
 - **New texture:** add an entry to `TEX` (`js/textures.js:148`) and a material to `MAT` (`js/scene.js:81`)

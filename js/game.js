@@ -9,7 +9,7 @@ const state = {
   time: 0,                // animation clock (keeps running for the title screen)
   runTime: 0,             // the speedrun timer
   deaths: 0, cornCount: 0,
-  checkpoint: 0, deathTimer: 0, fog: level.sections[0].fog,
+  checkpoint: 0, deathTimer: 0, fog: level.sections[0].fog, fogColor: [0.11, 0.09, 0.07],
   bannerTimer: 0, toastTimer: 0
 };
 
@@ -466,6 +466,13 @@ function sunShadowMatrix(center) {
   return multiply(ortho(-R, R, -R, R, 1, 150), view);
 }
 
+// Inside the barn: within its walls and under the roof. The roof slopes down from
+// y = 30 at the ridge to y = 20 at the eaves (y + 10|z|/14 = 30), so the rafters
+// and the hayloft, up near the ridge, still count as inside.
+function insideBarn([x, y, z]) {
+  return x > -10.3 && x < 112.3 && Math.abs(z) < 14.3 && y + Math.abs(z) * 10 / 14 < 30;
+}
+
 function renderFrame(dt = 1 / 60) {
   for (const node of level.roof) node.castShadow = settings.roofShadows || node.alwaysShadow;
   MAT.shaft.alpha = settings.night ? 0 : 0.35;   // no sunbeams at night (the floodlight beam stays)
@@ -491,10 +498,14 @@ function renderFrame(dt = 1 / 60) {
     else spotMap.matrix = spotMatrix;
   }
 
-  // Fog thickens or thins with the current section; outside it nearly clears
-  const outside = !(player.pos[0] > -10.3 && player.pos[0] < 112.3 && Math.abs(player.pos[2]) < 14.3 && player.pos[1] < 20.6);
+  // Fog thickens or thins with the current section; outside it nearly clears.
+  // Both the density and the color ease toward their goals, so stepping out the
+  // loft door (or respawning) fades the haze instead of switching it in one frame.
+  const outside = !insideBarn(player.pos);
   const fogGoal = outside ? 0.004 : level.sections[level.checkpoints[state.checkpoint].section].fog;
   state.fog = damp(state.fog, fogGoal, 1.5, dt);
+  const fogColorGoal = settings.night ? [0.02, 0.025, 0.05] : outside ? [0.55, 0.6, 0.7] : [0.11, 0.09, 0.07];
+  state.fogColor = state.fogColor.map((c, i) => damp(c, fogColorGoal[i], 1.5, dt));
 
   const frameInfo = {
     viewProj: camera.viewProj, cameraPos: camera.pos, fov: camera.fov,
@@ -504,7 +515,7 @@ function renderFrame(dt = 1 / 60) {
     skyAmbient: settings.night ? [0.03, 0.04, 0.07] : [0.2, 0.22, 0.28],
     groundAmbient: settings.night ? [0.02, 0.015, 0.01] : [0.14, 0.1, 0.07],
     night: settings.night, lights, spot,
-    fogColor: settings.night ? [0.02, 0.025, 0.05] : outside ? [0.55, 0.6, 0.7] : [0.11, 0.09, 0.07],
+    fogColor: state.fogColor,
     fogDensity: settings.fog ? state.fog : 0,
     exposure: 1.0, toon: settings.toon, shadows: settings.shadows,
     textures: settings.textures, shafts: settings.shafts
