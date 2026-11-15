@@ -70,11 +70,13 @@ const MESH = {
 // ---------------------------------------------------------------------------
 // mode:    0 lit, 1 glowing (unlit), 2 sky, 3 additive light shaft
 // texMode: 0 = the mesh's own uvs times `uv`, 1 = box projection, `tile` world units per repeat
+// normalMap: the texture's normal map (found automatically); bump scales how strongly it tilts the normal
 function material(opts) {
   return {
     color: [1, 1, 1], texture: null, texMode: 1, tile: 2, uv: [1, 1],
     specular: 0.08, shininess: 16, emissive: 0, mode: 0, alpha: 1,
-    uvOffset: [0, 0], outline: true, ...opts
+    uvOffset: [0, 0], outline: true, bump: 1,
+    normalMap: NORMAL_MAPS.get(opts.texture) || null, ...opts
   };
 }
 

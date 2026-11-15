@@ -16,13 +16,13 @@ const state = {
 const settings = {
   toon: false, shadows: true, textures: true, fog: true, lights: true,
   particles: true, shafts: true, roofShadows: false, showShadowMap: false,
-  night: false, minimap: true
+  night: false, minimap: true, normalMaps: true
 };
 const SETTING_KEYS = {
   KeyT: ["toon", "Toon shading"], Digit1: ["shadows", "Shadow maps"], Digit2: ["textures", "Textures"],
   Digit3: ["fog", "Fog"], Digit4: ["lights", "Lantern lights"], Digit5: ["particles", "Particles"],
   Digit6: ["shafts", "Light shafts"], Digit7: ["roofShadows", "Roof casts shadows"], Digit8: ["showShadowMap", "Shadow map view"],
-  Digit9: ["night", "Night"], Digit0: ["minimap", "Minimap"]
+  Digit9: ["night", "Night"], Digit0: ["minimap", "Minimap"], KeyN: ["normalMaps", "Normal maps"]
 };
 
 const sunMap = createShadowMap(2048);
@@ -518,7 +518,7 @@ function renderFrame(dt = 1 / 60) {
     fogColor: state.fogColor,
     fogDensity: settings.fog ? state.fog : 0,
     exposure: 1.0, toon: settings.toon, shadows: settings.shadows,
-    textures: settings.textures, shafts: settings.shafts
+    textures: settings.textures, shafts: settings.shafts, normalMaps: settings.normalMaps
   };
   renderScene(items, frameInfo, sunMap, spotMap);
 

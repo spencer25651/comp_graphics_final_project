@@ -120,8 +120,33 @@ uniform float uEmissive;
 uniform bool  uUseTexture;
 uniform sampler2D uTexture;
 uniform float uAlpha;
+uniform bool  uUseNormalMap;
+uniform sampler2D uNormalMap;       // tangent-space normals, color = n * 0.5 + 0.5
+uniform float uBump;                // scales the map's tilt (1 = as baked)
 
 out vec4 fragColor;
+
+// Normal mapping. The map stores normals in tangent space: x along the
+// texture's u direction, y along v, z straight out of the surface. To use one
+// we need, at this pixel, the world-space directions T (u grows), B (v grows)
+// and N (the surface normal). Our meshes don't store tangents, and box
+// projection picks different uv axes per face, so T and B are worked out right
+// here from screen-space derivatives (Schueler's "cotangent frame"):
+// dFdx/dFdy say how the world position and the uv change between neighboring
+// pixels, and solving those two equations for "which way does u grow" gives T
+// and B. Then the map's normal is carried into world space by the matrix [T B N].
+vec3 perturbNormal(vec3 N, vec3 pos, vec2 uv) {
+  vec3 dp1 = dFdx(pos), dp2 = dFdy(pos);
+  vec2 duv1 = dFdx(uv), duv2 = dFdy(uv);
+  vec3 dp2perp = cross(dp2, N), dp1perp = cross(N, dp1);
+  vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+  vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+  float scale = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+  mat3 TBN = mat3(T * scale, B * scale, N);
+  vec3 n = texture(uNormalMap, uv).xyz * 2.0 - 1.0;
+  n.xy *= uBump;
+  return normalize(TBN * n);
+}
 
 // Percentage-closer filtering: the shadow sampler compares the fragment's depth
 // against the stored depth (with bilinear filtering of the results), and we
@@ -209,15 +234,19 @@ void main() {
     return;
   }
 
-  vec3 N = normalize(vNormal);
-  if (!gl_FrontFacing) N = -N;          // two-sided lighting for open shapes
+  // Ng: the real (geometric) surface normal. N: the one used for lighting,
+  // tilted per pixel by the normal map.
+  vec3 Ng = normalize(vNormal);
+  if (!gl_FrontFacing) Ng = -Ng;        // two-sided lighting for open shapes
+  vec3 N = uUseNormalMap ? perturbNormal(Ng, vWorld, vUV) : Ng;
 
   vec3 ambient = mix(uGroundAmbient, uSkyAmbient, 0.5 + 0.5 * N.y);
   if (uToon) ambient = mix(uGroundAmbient, uSkyAmbient, 0.75);
   vec3 color = albedo * (ambient + uEmissive);
 
-  // Sun
-  float NdotL = dot(N, uSunDir);
+  // Sun. Whether a surface faces the sun, and the shadow bias, use the real
+  // normal: a bump can't make the back of a wall catch sunlight.
+  float NdotL = dot(Ng, uSunDir);
   if (NdotL > 0.0) {
     float lit = 1.0;
     // slope-scaled bias: surfaces at a grazing angle to the light need more

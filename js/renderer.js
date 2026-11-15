@@ -64,9 +64,11 @@ const DEPTH = createProgram(DEPTH_VS, DEPTH_FS, MESH_ATTRIBUTES);
 const PARTICLE = createProgram(PARTICLE_VS, PARTICLE_FS, PARTICLE_ATTRIBUTES);
 const QUAD = createProgram(QUAD_VS, QUAD_FS, {});
 
-// Texture units: 0 = surface texture, 1 = sun shadow map, 2 = spot shadow map, 3 = debug
+// Texture units: 0 = surface texture, 1 = sun shadow map, 2 = spot shadow map, 3 = debug,
+// 4 = normal map
 gl.useProgram(LIT.program);
 gl.uniform1i(LIT.u.uTexture, 0);
+gl.uniform1i(LIT.u.uNormalMap, 4);
 gl.uniform1i(LIT.u.uSunShadow, 1);
 gl.uniform1i(LIT.u.uSpotShadow, 2);
 
@@ -150,6 +152,7 @@ function renderShadowMap(map, lightMatrix, items) {
 // ---------------------------------------------------------------------------
 let currentMaterial = null;
 let texturesEnabled = true;
+let normalMapsEnabled = true;
 
 // Uploads a material's uniforms, skipping the work if it is already current
 function setMaterial(m) {
@@ -167,6 +170,15 @@ function setMaterial(m) {
   const useTexture = texturesEnabled && m.texture !== null;
   gl.uniform1i(u.uUseTexture, useTexture);
   if (useTexture) gl.bindTexture(gl.TEXTURE_2D, m.texture);
+  // The normal map works even with textures off (then you see only the relief)
+  const useNormalMap = normalMapsEnabled && m.mode === 0 && !!m.normalMap;
+  gl.uniform1i(u.uUseNormalMap, useNormalMap);
+  if (useNormalMap) {
+    gl.uniform1f(u.uBump, m.bump);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, m.normalMap);
+    gl.activeTexture(gl.TEXTURE0);
+  }
 }
 
 function drawItem(item) {
@@ -231,6 +243,7 @@ function renderScene(items, frame, sunMap, spotMap) {
   gl.bindTexture(gl.TEXTURE_2D, spotMap.tex);
   gl.activeTexture(gl.TEXTURE0);
   texturesEnabled = frame.textures;
+  normalMapsEnabled = frame.normalMaps;
   currentMaterial = null;
 
   // Sky dome follows the camera and never writes depth, so it is always "behind"

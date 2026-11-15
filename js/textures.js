@@ -13,12 +13,14 @@ function seededRandom(seed) {
   };
 }
 
-function uploadTexture(source) {
+// srgb: true for colors. Normal maps store directions, not colors, so they are
+// uploaded as plain RGBA8 and must not be converted.
+function uploadTexture(source, srgb = true) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   // SRGB8_ALPHA8: the painted colors are sRGB, and the GPU converts them to
   // linear values when sampling, which is what the lighting math expects
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
   // Mipmaps: pre-shrunk copies of the texture, so distant surfaces don't shimmer
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -33,12 +35,58 @@ function uploadTexture(source) {
   return tex;
 }
 
+const textureCanvases = new Map();   // texture -> the canvas it was painted on
+
 function paintTexture(size, seed, paint) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
-  const g = c.getContext("2d");
+  const g = c.getContext("2d", { willReadFrequently: true });
   paint(g, size, seededRandom(seed));
-  return uploadTexture(c);
+  const tex = uploadTexture(c);
+  textureCanvases.set(tex, c);
+  return tex;
+}
+
+// Normal map from a painted texture.
+//  1. Height: the texture's brightness. The paintings already shade things the
+//     way light would: gaps between boards, mortar and grain lines are dark,
+//     stones, rivets and the tops of tin ridges are bright. So dark = low, bright = high.
+//     A 3x3 blur first keeps single-pixel speckles from turning into sparkle.
+//  2. Slope: central differences dh/du and dh/dv (wrapping around the edges, so
+//     the normal map tiles exactly like the texture).
+//  3. Normal of the height field z = strength * h(u, v):  n = normalize(-dh/du, -dh/dv, 1/strength),
+//     in "tangent space" (x along u, y along v, z straight out of the surface),
+//     stored as color = n * 0.5 + 0.5 (the familiar light-blue normal map look).
+// height(x, y, size), if given, replaces brightness as the height (used where the
+// dark parts are stains rather than dents, like rust streaks on the tin).
+function createNormalMap(canvas, strength, height = null) {
+  const s = canvas.width;
+  const src = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, s, s).data;
+  const lum = new Float32Array(s * s), h = new Float32Array(s * s);
+  for (let i = 0; i < s * s; i++)
+    lum[i] = height ? height(i % s, Math.floor(i / s), s)
+      : (0.299 * src[i * 4] + 0.587 * src[i * 4 + 1] + 0.114 * src[i * 4 + 2]) / 255;
+  const at = (a, x, y) => a[((y + s) % s) * s + ((x + s) % s)];
+  for (let y = 0; y < s; y++)
+    for (let x = 0; x < s; x++) {
+      let sum = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) sum += at(lum, x + dx, y + dy);
+      h[y * s + x] = sum / 9;
+    }
+  const out = new ImageData(s, s);
+  for (let y = 0; y < s; y++)
+    for (let x = 0; x < s; x++) {
+      const du = (at(h, x + 1, y) - at(h, x - 1, y)) / 2;
+      const dv = (at(h, x, y + 1) - at(h, x, y - 1)) / 2;
+      let nx = -du * strength, ny = -dv * strength, nz = 1;
+      const len = Math.hypot(nx, ny, nz);
+      const i = (y * s + x) * 4;
+      out.data[i] = (nx / len * 0.5 + 0.5) * 255;
+      out.data[i + 1] = (ny / len * 0.5 + 0.5) * 255;
+      out.data[i + 2] = (nz / len * 0.5 + 0.5) * 255;
+      out.data[i + 3] = 255;
+    }
+  return uploadTexture(out, false);
 }
 
 const css = (r, g, b, a = 1) => `rgba(${clamp(r | 0, 0, 255)},${clamp(g | 0, 0, 255)},${clamp(b | 0, 0, 255)},${a})`;
@@ -388,3 +436,20 @@ const TEX = {
     speckle(g, s, rand, 800, ["rgba(20,12,6,0.4)"], 2);
   })
 };
+
+// How bumpy each texture is (the `strength` above). Textures left out stay
+// smooth: the pig's skin and anything whose dark spots are color, not dents.
+const BUMP_STRENGTH = {
+  barnRed: 6, floorPlanks: 6, beam: 6, bark: 10, crate: 3,
+  stone: 12, tin: 10, metal: 3, belt: 8,
+  hay: 4, bale: 5, straw: 4, grass: 3, burlap: 5, leaves: 4,
+  mud: 4, water: 3, corn: 8
+};
+// Tin: the height is the corrugation itself (the same sine wave that painted
+// its light and dark ridges), so the rust streaks stay flat stains
+const BUMP_HEIGHT = {
+  tin: (x, y, s) => 0.5 + 0.5 * Math.sin((x / s) * 8 * Math.PI * 2)
+};
+const NORMAL_MAPS = new Map();      // color texture -> its normal map
+for (const [name, strength] of Object.entries(BUMP_STRENGTH))
+  NORMAL_MAPS.set(TEX[name], createNormalMap(textureCanvases.get(TEX[name]), strength, BUMP_HEIGHT[name]));

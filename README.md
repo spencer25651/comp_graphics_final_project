@@ -8,7 +8,7 @@ weathervane, works its way down the outside of the silo, and outruns the farm do
 open gate.
 
 This document explains how the game works and where each computer graphics technique
-from the course lives in the code. File references look like `js/shaders.js:129`.
+from the course lives in the code. File references look like `js/shaders.js:154`.
 
 ---
 
@@ -42,12 +42,15 @@ Each one switches a single technique on or off while you play, so you can show w
 | T | Phong / toon shading | banded lighting and ink outlines |
 | 1 | Shadow maps | pig's shadow, crate shadows in the floodlight |
 | 2 | Textures | everything falls back to flat material colors |
+| N | Normal maps | boards, grain, stones and tin ridges catch the light; best up close in sun or lantern light. With textures (2) off you see the relief alone |
 | 3 | Fog | depth and atmosphere, darker cellar |
 | 4 | Lantern point lights | warm pools of light that swing with the lanterns |
 | 5 | Particles | dust motes, landing puffs, hay bursts, sparkles |
 | 6 | Light shafts | additive sunbeams under the roof holes |
 | 7 | Roof casts shadows | the whole barn goes dark except under the holes |
 | 8 | Show sun shadow map | the depth texture itself, drawn in the corner |
+| 9 | Night | dim moonlight, so the lanterns and the floodlight carry the scene |
+| 0 | Minimap | the level drawn again from above with an orthographic camera |
 
 ---
 
@@ -61,7 +64,7 @@ Scripts load in this order (`index.html`), and each one can use everything loade
 | `js/geometry.js` | Cube, cylinder, sphere, cone, torus, prism generators with normals **and texture coordinates** |
 | `js/shaders.js` | All GLSL: lit surface shader, depth (shadow) shader, particle shader, debug quad |
 | `js/renderer.js` | WebGL setup, programs, meshes (VAOs), shadow-map framebuffers, the render passes |
-| `js/textures.js` | ~19 procedural textures painted with the canvas 2D API |
+| `js/textures.js` | ~19 procedural textures painted with the canvas 2D API, and normal maps made from them |
 | `js/scene.js` | Scene graph nodes, shared meshes, the material list |
 | `js/models.js` | Hierarchical models: pig, chicken, lantern, corn, horseshoe, props |
 | `js/level.js` | The barn, all nine sections, moving platforms, per-frame level animation |
@@ -179,35 +182,35 @@ All lighting happens in the fragment shader `LIT_FS` (`js/shaders.js:68`), in wo
 | Light | Type | Notes |
 | --- | --- | --- |
 | Sun | directional | shadow-mapped; direction `level.sunDir` |
-| Sky/ground | hemisphere ambient | blends a sky color and a ground bounce color by `N.y` (`js/shaders.js:215`) |
+| Sky/ground | hemisphere ambient | blends a sky color and a ground bounce color by `N.y` (`js/shaders.js:243`) |
 | Lanterns (19 in the level) | point lights | the 8 nearest are sent each frame (`js/game.js:486`) |
 | Farmer's floodlight | spotlight | shadow-mapped, cold blue-white, sweeps back and forth |
 
-**Blinn-Phong** (`shade()`, `js/shaders.js:141`): diffuse is `max(N·L, 0)`, and specular is
-`(N·H)^shininess` with the half vector `H = normalize(L + V)` (`js/shaders.js:143`). Each material
+**Blinn-Phong** (`shade()`, `js/shaders.js:166`): diffuse is `max(N·L, 0)`, and specular is
+`(N·H)^shininess` with the half vector `H = normalize(L + V)` (`js/shaders.js:168`). Each material
 sets its own `specular` and `shininess`. Wet mud, water and metal are shiny, while hay and burlap
 are almost matte.
 
-**Point light attenuation** (`js/shaders.js:230`): `1 / (1 + k·d²)`, multiplied by a smooth window
+**Point light attenuation** (`js/shaders.js:259`): `1 / (1 + k·d²)`, multiplied by a smooth window
 `(1 - (d/range)⁴)²` that reaches exactly 0 at the light's range. Because of that window, a lantern
 can drop out of the "nearest 8" list without its light visibly popping off. This is a simple form
 of **light culling**: the shader loops over 8 lights instead of all 19.
 
-**Spotlight** (`js/shaders.js:240`): a fragment is inside the cone when `dot(-L, spotDir) > cos(cutoff)`.
+**Spotlight** (`js/shaders.js:269`): a fragment is inside the cone when `dot(-L, spotDir) > cos(cutoff)`.
 `smoothstep` softens the edge. A brighter band just inside the cone's edge
 (`cone - smoothstep(...)`) outlines the pool of light, so the player can see exactly where the farmer
 can see them. The light is a cold blue so its pool stands out from the warm sunlight and lanterns.
 The sweep is limited so the pool never reaches the checkpoint on the hay stack, and for 1.5 s after
 any respawn the floodlight can't spot the pig (`state.spawnGrace` in `js/game.js`).
 
-**Two-sided lighting:** open shapes flip their normal on back faces (`gl_FrontFacing`, `js/shaders.js:213`).
+**Two-sided lighting:** open shapes flip their normal on back faces (`gl_FrontFacing`, `js/shaders.js:240`).
 
 ### 3.5 Shading modes: Phong vs. toon
 
 Press **T**. In toon mode (`uToon`):
-- diffuse is quantized into 3 bands, and specular becomes a hard on/off highlight (`js/shaders.js:141`)
+- diffuse is quantized into 3 bands, and specular becomes a hard on/off highlight (`js/shaders.js:166`)
 - shadows become hard-edged (`step(0.5, lit)`)
-- **Ink outlines** use the **inverted hull** method (`js/renderer.js:257`). Each object is drawn a
+- **Ink outlines** use the **inverted hull** method (`js/renderer.js:270`). Each object is drawn a
   second time, pushed outward a little along `aOutline`, in black, with **front faces culled**.
   Only the back of the inflated shell survives, and it peeks out around the silhouette.
   - `aOutline` is the vertex position for convex shapes. A cube corner (1,1,1) therefore moves out
@@ -232,16 +235,16 @@ therefore repeats the wood texture instead of stretching it. Hay bales use a non
 
 **Procedural textures** (`js/textures.js`): each texture is painted on a 2D canvas with seeded random
 numbers, so it looks identical every run.
-- *Planks* (`paintPlanks`, `js/textures.js:80`): boards of varied color, wavy grain lines, knots
+- *Planks* (`paintPlanks`, `js/textures.js:128`): boards of varied color, wavy grain lines, knots
   (radial gradients), seams and dark gaps.
 - *Hay*: thousands of short curved strokes.
 - *Bale*: straw strokes plus twine bands and darkened edges.
 - *Stone, corn, tin*: drawn shape by shape (cobbles, kernels, corrugation ridges).
 - **Seamless tiling:** strokes near an edge are also drawn on the opposite edge (`wrapped()`,
-  `js/textures.js:49`), and grain lines use `sin(y / size · 2π · n)`, which lines up at the top and
+  `js/textures.js:97`), and grain lines use `sin(y / size · 2π · n)`, which lines up at the top and
   bottom. With `REPEAT` wrapping, no seams show.
 
-**Texture setup** (`uploadTexture`, `js/textures.js:16`):
+**Texture setup** (`uploadTexture`, `js/textures.js:18`):
 - `SRGB8_ALPHA8` internal format: the painted colors are sRGB, and the GPU converts them to linear
   values when sampling, so lighting math happens in linear space (see 3.8).
 - **Mipmaps** (`generateMipmap`) plus `LINEAR_MIPMAP_LINEAR` filtering stop distant floors from shimmering.
@@ -253,12 +256,71 @@ numbers, so it looks identical every run.
 **Textures modulate lighting:** `albedo = materialColor * texture(...)`. That's how a nearly-white
 pig-skin texture with brown splotches becomes a pink, muddy pig.
 
+### 3.6b Normal mapping
+
+A texture only changes a surface's color. The surface itself is still perfectly flat, so the light
+on a plank wall is the same across every board. **Normal mapping** fakes the small-scale shape: a
+second texture stores a slightly tilted normal for every texel, and the lighting uses that instead
+of the flat one. Gaps between boards, wood grain, stones, rivets and the tin's corrugation then
+catch and lose the light as if they were really carved, without adding any triangles.
+
+**Bump vs. normal mapping.** Both start from a height map. *Bump mapping* takes the height's slope
+in the fragment shader every frame. *Normal mapping* does that once ahead of time and stores the
+result. This game uses normal mapping: it costs one texture lookup per pixel, and mipmapping the
+stored normals keeps distant surfaces from sparkling. Bump mapping takes slopes of the height
+between neighboring screen pixels, which shimmers when a texture is small on screen.
+
+**1. Making the normal maps** (`createNormalMap`, `js/textures.js:62`), once at startup for each
+texture in `BUMP_STRENGTH` (`js/textures.js:442`):
+- **Height = brightness.** The procedural paintings already shade things the way light would: board
+  gaps, mortar, grain and knots are dark, while stones, rivets and kernels are bright. So the
+  texture's luminance makes a believable height map. A 3x3 blur first keeps single-pixel speckles
+  from turning into glitter. The tin is the exception: its rust streaks are stains, not dents, so
+  its height is the corrugation's own sine wave (`BUMP_HEIGHT`, `js/textures.js:450`).
+- **Slope by central differences:** `dh/du = (h[x+1] − h[x−1]) / 2`, and the same for `v`. The
+  neighbors wrap around the edges, so the normal map tiles exactly like the texture.
+- **Normal of the height field** `z = k·h(u, v)` is `normalize(−k·dh/du, −k·dh/dv, 1)`. It is in
+  **tangent space**: x along the texture's u, y along v, and z straight out of the surface. The
+  bump strength `k` is set per texture: stone 12, tin and bark 10, planks 6, metal 3, and so on.
+- **Stored as a color:** `rgb = n·0.5 + 0.5`, which gives the usual light-blue normal map look. It is
+  uploaded as plain `RGBA8`, not sRGB, because these numbers are directions, not colors.
+  `uploadTexture(source, false)` skips the color conversion that would bend them.
+
+**2. Using them in the shader** (`perturbNormal`, `js/shaders.js:138`). The tangent-space normal
+has to be turned into a world-space direction. That needs the world directions **T** (which way u
+grows), **B** (which way v grows) and the surface normal **N**:
+
+```
+world normal = normalize([T B N] · (texture(uNormalMap, uv).xyz · 2 − 1))
+```
+
+- **Where T and B come from.** Many engines store T per vertex, but our shape generators don't,
+  and box projection gives every face of a box its own uv axes. So T and B are found per pixel
+  from **screen-space derivatives**. `dFdx`/`dFdy` give how the world position and the uv change
+  from one pixel to the next. Solving those two equations for "which way does u grow" gives T and
+  B. This is Schüler's "cotangent frame". It works on boxes, spheres, cylinders and cones with no
+  extra vertex data, including the box-projected faces.
+- **Which normal is used where** (`js/shaders.js:240`): the tilted normal **N** drives diffuse,
+  specular, ambient and toon banding. The real normal **Ng** still decides whether a face points at
+  the sun at all, and sets the shadow bias. A bump can't make the back of a wall catch sunlight, and
+  shadow acne stays fixed.
+- **Per-material control:** each material picks up its texture's normal map automatically
+  (`material()`, `js/scene.js:79`), and `bump` scales the tilt (`uBump`). The normal map is bound
+  to texture unit 4 (`setMaterial`, `js/renderer.js:174`).
+
+**What to show:** it is strongest where light hits at a slant. Good places are the sunlit west gable
+while you climb the boards, and the corrugated silo on the way down. Lantern light also
+works well, because a swinging lantern makes the grooves' highlights move. Toggle with **N**. Turn
+off textures (**2**) at the same time and you see only the relief the normal maps add. Under the
+nearly overhead noon sun, floors change very little: tilting a normal a few degrees barely changes
+`N·L` when the light comes from straight above.
+
 ### 3.7 Shadow mapping
 
-Two shadow maps (`createShadowMap`, `js/renderer.js:103`). Each is a depth texture attached to a
+Two shadow maps (`createShadowMap`, `js/renderer.js:105`). Each is a depth texture attached to a
 framebuffer that has no color buffer.
 
-1. **Depth pass** (`renderShadowMap`, `js/renderer.js:127`): render every shadow caster from the
+1. **Depth pass** (`renderShadowMap`, `js/renderer.js:129`): render every shadow caster from the
    light's point of view with the tiny `DEPTH_VS`/`DEPTH_FS` shaders. Only depth is written.
 2. **Lookup:** in the main pass, each fragment is transformed by the same light matrix
    (`vSunCoord`), and its depth is compared with the stored depth. If something nearer to the light
@@ -274,12 +336,12 @@ Details:
 - **Floodlight:** a spotlight, so it uses a **perspective** projection. It is rendered only when the
   pig is near the Tool Corner. Hiding behind a crate works because the crate's shadow and the
   gameplay's line-of-sight ray agree (3.10).
-- **Hardware comparison:** the texture uses `TEXTURE_COMPARE_MODE` (`js/renderer.js:111`) and the
+- **Hardware comparison:** the texture uses `TEXTURE_COMPARE_MODE` (`js/renderer.js:113`) and the
   shader samples it with a `sampler2DShadow`, which returns the lit fraction directly, with free 2x2 filtering.
-- **PCF** (percentage-closer filtering, `js/shaders.js:129`): average a 3x3 block of comparisons
+- **PCF** (percentage-closer filtering, `js/shaders.js:154`): average a 3x3 block of comparisons
   for soft edges.
 - **Shadow acne:** surfaces wrongly shadowing themselves because of limited depth precision. It is
-  fixed with `polygonOffset` in the depth pass (`js/renderer.js:135`) plus a **slope-scaled bias**
+  fixed with `polygonOffset` in the depth pass (`js/renderer.js:137`) plus a **slope-scaled bias**
   in the shader (more bias where light hits at a grazing angle).
 - **Roof shadows:** most of the roof doesn't cast shadows, so sunlight reaches the platforms (as if
   through the rotting roof). The roof above the Tool Corner always casts them, so that corner is dim
@@ -289,7 +351,7 @@ Details:
 
 ### 3.8 Color pipeline: fog, tone mapping, gamma
 
-At the end of the fragment shader (`finalColor`, `js/shaders.js:165`):
+At the end of the fragment shader (`finalColor`, `js/shaders.js:190`):
 
 1. **Exponential-squared fog:** `mix(fogColor, color, exp(-(density·dist)²))`. Density changes per
    section (dustier in the hay storage and loft) and nearly clears outside, where the haze also
@@ -298,9 +360,9 @@ At the end of the fragment shader (`finalColor`, `js/shaders.js:165`):
    near the ridge still counts as inside. Both the density and the color ease toward their new
    values with `damp()` (`js/game.js:505-508`), so stepping out the loft door fades the haze
    over about a second instead of switching it in one frame.
-2. **Height fog** darkens everything below the barn floor (`js/shaders.js:167`), so the cellar reads
+2. **Height fog** darkens everything below the barn floor (`js/shaders.js:192`), so the cellar reads
    as a dark pit.
-3. **Tone mapping** (ACES filmic fit, `js/shaders.js:154`): lanterns and sunlight produce values
+3. **Tone mapping** (ACES filmic fit, `js/shaders.js:179`): lanterns and sunlight produce values
    above 1. Tone mapping rolls them off smoothly instead of clipping to flat white.
 4. **Gamma:** `pow(color, 1/2.2)` converts linear light back to sRGB for the monitor.
 
@@ -345,16 +407,16 @@ shape pokes through another, and it doesn't flicker.
 
 - **Light shafts** (`lightShaft`, `js/level.js:273`) and the **floodlight beam** are cylinder/cone
   meshes aimed along the light with `alignY`. They are drawn with **additive blending**
-  (`gl.blendFunc(ONE, ONE)`, `js/renderer.js:273`) and no depth writes. Their brightness fades along
+  (`gl.blendFunc(ONE, ONE)`, `js/renderer.js:286`) and no depth writes. Their brightness fades along
   the beam and toward the silhouette (`|N·V|`), which looks like glowing dusty air. This is the same
   trick as the HW5 lamp beam.
 - **Particles** (`js/particles.js`): a CPU system with velocity, gravity, drag and lifetime, using
   Euler integration. All live particles are packed into one buffer (`packParticles`) and drawn as
   `GL_POINTS`:
-  - `gl_PointSize = size · scale / w` makes far particles smaller (perspective, `js/shaders.js:288`)
-  - the fragment shader uses `gl_PointCoord` to cut a soft round sprite out of the square point (`js/shaders.js:299`)
+  - `gl_PointSize = size · scale / w` makes far particles smaller (perspective, `js/shaders.js:317`)
+  - the fragment shader uses `gl_PointCoord` to cut a soft round sprite out of the square point (`js/shaders.js:328`)
   - dust and hay use normal alpha blending, while sparkles and dust motes are **additive**
-    (`js/renderer.js:318`). Particles skip depth writes, so they don't block each other.
+    (`js/renderer.js:331`). Particles skip depth writes, so they don't block each other.
   - Effects: floating dust motes, landing puffs scaled by impact speed, hay bursts from bounces and
     crumbling bales, corn sparkles, feathers from chickens, and confetti when you win.
 
@@ -484,4 +546,4 @@ the real `updatePlayer` and `checkGameplay` from one checkpoint to the next.
 - **Jump physics:** `MOVE` in `js/physics.js:10`. Jump height is `jump² / (2·gravity)` = 2.25 units.
 - **Lighting:** sun color and ambient values are in `renderFrame()` (`js/game.js:476`), and
   per-section fog density is in `level.sections`.
-- **New texture:** add an entry to `TEX` (`js/textures.js:148`) and a material to `MAT` (`js/scene.js:81`)
+- **New texture:** add an entry to `TEX` (`js/textures.js:196`) and a material to `MAT` (`js/scene.js:83`)
