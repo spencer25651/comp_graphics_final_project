@@ -89,6 +89,7 @@ uniform float uSunTexel;            // 1 / shadow map size
 
 // Hemisphere ambient: sky color from above, bounce color from below
 uniform vec3 uSkyAmbient;
+uniform float uNight;                // 0 day, 1 night (darkens the sky dome)
 uniform vec3 uGroundAmbient;
 
 // Lanterns: the nearest point lights, picked on the CPU each frame
@@ -177,6 +178,7 @@ void main() {
     vec3 dir = normalize(vLocal);
     vec3 sky = mix(vec3(0.95, 0.72, 0.45), vec3(0.18, 0.38, 0.85), smoothstep(-0.02, 0.55, dir.y));
     sky = mix(vec3(0.25, 0.35, 0.15), sky, smoothstep(-0.15, 0.0, dir.y));
+    sky = mix(sky, vec3(0.01, 0.015, 0.04), uNight);   // night sky
     float s = max(dot(dir, uSunDir), 0.0);
     sky += uSunColor * (pow(s, 600.0) * 8.0 + pow(s, 12.0) * 0.25);
     fragColor = vec4(pow(toneMap(sky), vec3(1.0 / 2.2)), 1.0);

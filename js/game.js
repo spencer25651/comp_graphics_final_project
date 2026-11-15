@@ -15,12 +15,14 @@ const state = {
 
 const settings = {
   toon: false, shadows: true, textures: true, fog: true, lights: true,
-  particles: true, shafts: true, roofShadows: false, showShadowMap: false
+  particles: true, shafts: true, roofShadows: false, showShadowMap: false,
+  night: false, minimap: true
 };
 const SETTING_KEYS = {
   KeyT: ["toon", "Toon shading"], Digit1: ["shadows", "Shadow maps"], Digit2: ["textures", "Textures"],
   Digit3: ["fog", "Fog"], Digit4: ["lights", "Lantern lights"], Digit5: ["particles", "Particles"],
-  Digit6: ["shafts", "Light shafts"], Digit7: ["roofShadows", "Roof casts shadows"], Digit8: ["showShadowMap", "Shadow map view"]
+  Digit6: ["shafts", "Light shafts"], Digit7: ["roofShadows", "Roof casts shadows"], Digit8: ["showShadowMap", "Shadow map view"],
+  Digit9: ["night", "Night"], Digit0: ["minimap", "Minimap"]
 };
 
 const sunMap = createShadowMap(2048);
@@ -42,7 +44,7 @@ document.addEventListener("keydown", e => {
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
-  if (e.code === "Space") jumpPressed = true;
+  if (e.code === "Space" && state.mode === "playing") jumpPressed = true;
   if (e.code === "Enter" && state.mode === "title") startGame();
   if ((e.code === "Enter" || e.code === "Space") && state.mode === "ending") showResults();
   if (e.code === "Escape" || e.code === "KeyP") togglePause();
@@ -125,6 +127,7 @@ function togglePause() {
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   } else if (state.mode === "paused") {
     state.mode = "playing";
+    jumpPressed = false;
     $("pause").classList.add("hidden");
   }
 }
@@ -135,6 +138,9 @@ function respawn() {
   player.vel = [0, 0, 0];
   player.ground = null;
   player.onGround = false;
+  player.jumping = false;
+  player.coyote = player.buffer = player.squash = 0;
+  jumpPressed = false;
   player.yaw = cp.cameraYaw + Math.PI;
   camera.yaw = cp.cameraYaw;
   camera.target = vadd(player.pos, [0, 1.1, 0]);
@@ -439,7 +445,7 @@ function frame(now) {
   else updateCamera(dt, { yaw: lookYaw + turn * 2 * dt, pitch: lookPitch }, state.mode !== "title");
   lookYaw = lookPitch = 0;
 
-  renderFrame();
+  renderFrame(dt);
   updateHUD(dt);
   requestAnimationFrame(frame);
 }
@@ -460,8 +466,9 @@ function sunShadowMatrix(center) {
   return multiply(ortho(-R, R, -R, R, 1, 150), view);
 }
 
-function renderFrame() {
+function renderFrame(dt = 1 / 60) {
   for (const node of level.roof) node.castShadow = settings.roofShadows || node.alwaysShadow;
+  MAT.shaft.alpha = settings.night ? 0 : 0.35;   // no sunbeams at night (the floodlight beam stays)
   const items = collectDrawItems(level.root, []);
 
   // Lantern positions come from each lantern body's world matrix (computed while
@@ -487,14 +494,17 @@ function renderFrame() {
   // Fog thickens or thins with the current section; outside it nearly clears
   const outside = !(player.pos[0] > -10.3 && player.pos[0] < 112.3 && Math.abs(player.pos[2]) < 14.3 && player.pos[1] < 20.6);
   const fogGoal = outside ? 0.004 : level.sections[level.checkpoints[state.checkpoint].section].fog;
-  state.fog = damp(state.fog, fogGoal, 1.5, 1 / 60);
+  state.fog = damp(state.fog, fogGoal, 1.5, dt);
 
   const frameInfo = {
     viewProj: camera.viewProj, cameraPos: camera.pos, fov: camera.fov,
-    sunDir: level.sunDir, sunColor: [2.1, 1.85, 1.5],
-    skyAmbient: [0.2, 0.22, 0.28], groundAmbient: [0.14, 0.1, 0.07],
-    lights, spot,
-    fogColor: outside ? [0.55, 0.6, 0.7] : [0.11, 0.09, 0.07],
+    // Night: a dim blue moon instead of the sun, and much less ambient light,
+    // so the lanterns and the floodlight stand out
+    sunDir: level.sunDir, sunColor: settings.night ? [0.12, 0.15, 0.3] : [2.1, 1.85, 1.5],
+    skyAmbient: settings.night ? [0.03, 0.04, 0.07] : [0.2, 0.22, 0.28],
+    groundAmbient: settings.night ? [0.02, 0.015, 0.01] : [0.14, 0.1, 0.07],
+    night: settings.night, lights, spot,
+    fogColor: settings.night ? [0.02, 0.025, 0.05] : outside ? [0.55, 0.6, 0.7] : [0.11, 0.09, 0.07],
     fogDensity: settings.fog ? state.fog : 0,
     exposure: 1.0, toon: settings.toon, shadows: settings.shadows,
     textures: settings.textures, shafts: settings.shafts
@@ -506,6 +516,7 @@ function renderFrame() {
     renderParticles(particleData, blended, additive, frameInfo);
   }
   if (settings.showShadowMap) renderShadowDebug(sunMap);
+  if (settings.minimap && state.mode !== "title" && !state.ending) renderMinimap(items, player.pos);
 }
 
 

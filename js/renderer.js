@@ -199,6 +199,7 @@ function renderScene(items, frame, sunMap, spotMap) {
   gl.uniform1f(u.uSunTexel, 1 / sunMap.size);
   gl.uniform3fv(u.uSkyAmbient, frame.skyAmbient);
   gl.uniform3fv(u.uGroundAmbient, frame.groundAmbient);
+  gl.uniform1f(u.uNight, frame.night ? 1 : 0);
 
   const lights = frame.lights.slice(0, 8);
   gl.uniform1i(u.uNumLights, lights.length);
@@ -348,4 +349,64 @@ function renderShadowDebug(map) {
   gl.activeTexture(gl.TEXTURE0);
   gl.bindVertexArray(null);
   gl.enable(gl.DEPTH_TEST);
+}
+
+
+// ---------------------------------------------------------------------------
+// Minimap: the level drawn a second time from straight above with an
+// orthographic projection, into a small viewport in the bottom-right corner
+// ---------------------------------------------------------------------------
+const MINIMAP_PIG = {
+  mode: 1, color: [1.0, 0.25, 0.45], specular: 0, shininess: 1, emissive: 2, alpha: 1,
+  texMode: 0, uvOffset: [0, 0], texture: null
+};
+
+function renderMinimap(items, center) {
+  const size = Math.floor(canvas.height * 0.28), border = 3;
+  const x = canvas.width - size - 16, y = 16;
+
+  // Clear a square for the map (a pink border, then the dark map background)
+  gl.enable(gl.SCISSOR_TEST);
+  gl.scissor(x - border, y - border, size + 2 * border, size + 2 * border);
+  gl.clearColor(0.91, 0.4, 0.5, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.scissor(x, y, size, size);
+  gl.clearColor(0.05, 0.04, 0.03, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.viewport(x, y, size, size);
+
+  // Top-down camera: 8 units above the pig, looking down, north (-z) is up.
+  // The near plane cuts away the roof and beams above the pig.
+  const R = 14;
+  const eye = vadd(center, [0, 8, 0]);
+  const viewProj = multiply(ortho(-R, R, -R, R, 0.5, 60), lookAt(eye, center, [0, 0, -1]));
+
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.useProgram(LIT.program);
+  const u = LIT.u;
+  gl.uniformMatrix4fv(u.uViewProj, false, viewProj);
+  gl.uniform3fv(u.uCameraPos, eye);
+  gl.uniform1f(u.uFogDensity, 0);
+  gl.uniform1f(u.uOutlineWidth, 0);
+  currentMaterial = null;
+
+  const planes = frustumPlanes(viewProj);
+  for (const item of items) {
+    if (item.material.mode === 3) continue;            // skip light shafts
+    if (!sphereInFrustum(planes, item.center, item.radius)) continue;
+    setMaterial(item.material);
+    drawItem(item);
+  }
+
+  // The pig as a big pink dot drawn on top of everything
+  gl.disable(gl.DEPTH_TEST);
+  setMaterial(MINIMAP_PIG);
+  drawItem({ mesh: MESH.sphere, model: multiply(translate(...center), scale(0.9, 0.9, 0.9)), texScale: [1, 1, 1] });
+  gl.enable(gl.DEPTH_TEST);
+
+  gl.disable(gl.SCISSOR_TEST);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.bindVertexArray(null);
 }
