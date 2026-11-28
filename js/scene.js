@@ -88,7 +88,6 @@ const MAT = {
   darkBeam: material({ texture: TEX.beam, tile: 1.6, color: [0.55, 0.5, 0.45] }),
   bale: material({ texture: TEX.bale, tile: [1.3, 0.6, 1.3], specular: 0.02, color: [0.85, 0.82, 0.78] }),
   looseHay: material({ texture: TEX.hay, texMode: 0, uv: [3, 2], specular: 0.02 }),
-  hayStrip: material({ texture: TEX.hay, tile: 2, specular: 0.02 }),
   crate: material({ texture: TEX.crate, tile: 1.5 }),
   metal: material({ texture: TEX.metal, tile: 2, specular: 0.7, shininess: 60 }),
   darkMetal: material({ texture: TEX.metal, tile: 1, color: [0.3, 0.3, 0.32], specular: 0.6, shininess: 50 }),

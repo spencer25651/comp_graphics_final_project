@@ -477,8 +477,7 @@ function buildStables() {
   box([54.5, 4.05, -7], [3.2, 0.05, 4.2], MAT.darkBeam);
   checkpoint([54.5, 4.1, -6], [55.8, 4.1, -9.5], -Math.PI / 2, -5);
 
-  // Horse stall backs along the south wall, with hay racks
-  for (const x of [25, 29, 33]) box([x, 0.5, -13.3], [1.6, 0.2, 0.5], MAT.hayStrip);
+  // Hooks along the south wall
   for (const x of [22, 34, 40, 45]) box([x, 4, -13.6], [0.15, 0.15, 0.2], MAT.iron, { name: "Hook" });
 
   lantern([24, 9.25, -3]);
