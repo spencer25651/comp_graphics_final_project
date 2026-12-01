@@ -8,7 +8,6 @@
 //   Past the pen floor (x > 20) the floorboards have rotted away: falling means the cellar.
 
 const level = {
-  lightShafts: [],
   root: createNode("Barn"),
   platforms: [],      // solid boxes the pig collides with (some move)
   hazards: [],        // boxes that send the pig back to its checkpoint
@@ -275,9 +274,6 @@ function lightShaft(top, width, length) {
   const node = part(level.root, "Light shaft", MESH.cylinder, MAT.shaft,
     multiply(translate(0, -length, 0), scale(width, length, width)), multiply(translate(...top), alignY(level.sunDir)));
   node.castShadow = false;
-
-  level.lightShafts.push({ node, top });
-
   return node;
 }
 
