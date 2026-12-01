@@ -111,6 +111,7 @@ uniform vec3  uFogColor;
 uniform float uFogDensity;
 uniform float uExposure;
 uniform float uWetness;
+uniform float uCloudiness;
 uniform float uRainIntensity;
 uniform float uTime;
 uniform bool uIsWater;
@@ -281,8 +282,17 @@ void main() {
     vec3 sky = mix(vec3(0.95, 0.72, 0.45), vec3(0.18, 0.38, 0.85), smoothstep(-0.02, 0.55, dir.y));
     sky = mix(vec3(0.25, 0.35, 0.15), sky, smoothstep(-0.15, 0.0, dir.y));
     sky = mix(sky, vec3(0.01, 0.015, 0.04), uNight);   // night sky
+    // Overcast sky during rainy weather
+    vec3 overcastSky = mix(
+      vec3(0.25, 0.28, 0.32),
+      vec3(0.015, 0.02, 0.035),
+      uNight
+    );
+    sky = mix(sky, overcastSky, uCloudiness);
     float s = max(dot(dir, uSunDir), 0.0);
-    sky += uSunColor * (pow(s, 600.0) * 8.0 + pow(s, 12.0) * 0.25);
+    sky += uSunColor *
+       (pow(s, 600.0) * 8.0 + pow(s, 12.0) * 0.25) *
+       (1.0 - uCloudiness);
     fragColor = vec4(pow(toneMap(sky), vec3(1.0 / 2.2)), 1.0);
     return;
   }

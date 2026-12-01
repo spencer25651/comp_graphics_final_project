@@ -238,6 +238,7 @@ function renderScene(items, frame, sunMap, spotMap) {
   gl.uniform1f(u.uFogDensity, frame.fogDensity);
   gl.uniform1f(u.uExposure, frame.exposure);
   gl.uniform1f(u.uWetness, frame.wetness);
+  gl.uniform1f(u.uCloudiness, frame.cloudiness);
   gl.uniform1f(u.uRainIntensity, frame.rainIntensity);
   gl.uniform1f(u.uTime, frame.time);
   gl.uniform1f(u.uOutlineWidth, 0);
@@ -355,7 +356,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER, rainBuffer);
 
 gl.bufferData(
   gl.ARRAY_BUFFER,
-  1200 * 6 * Float32Array.BYTES_PER_ELEMENT,
+  rainVertices.byteLength,
   gl.DYNAMIC_DRAW
 );
 
@@ -472,6 +473,7 @@ function renderMinimap(items, center) {
   gl.uniform3fv(u.uCameraPos, eye);
   gl.uniform1f(u.uFogDensity, 0);
   gl.uniform1f(u.uWetness, 0);
+  gl.uniform1f(u.uCloudiness, 0);
   gl.uniform1f(u.uRainIntensity, 0);
   gl.uniform1f(u.uOutlineWidth, 0);
   currentMaterial = null;

@@ -201,7 +201,7 @@ function updateLightning(dt) {
 
     if (weather.lightningPulses > 0) {
       weather.lightningPulses--;
-      weather.lightningTimer = rand(0.25, 0.4);
+      weather.lightningTimer = rand(5, 12);
     } else {
       // Time until the next lightning event
       weather.lightningTimer = rand(5, 12);
