@@ -236,6 +236,7 @@ function renderScene(items, frame, sunMap, spotMap) {
   gl.uniform3fv(u.uFogColor, frame.fogColor);
   gl.uniform1f(u.uFogDensity, frame.fogDensity);
   gl.uniform1f(u.uExposure, frame.exposure);
+  gl.uniform1f(u.uWetness, frame.wetness);
   gl.uniform1f(u.uOutlineWidth, 0);
 
   gl.activeTexture(gl.TEXTURE1);
@@ -467,6 +468,7 @@ function renderMinimap(items, center) {
   gl.uniformMatrix4fv(u.uViewProj, false, viewProj);
   gl.uniform3fv(u.uCameraPos, eye);
   gl.uniform1f(u.uFogDensity, 0);
+  gl.uniform1f(u.uWetness, 0);
   gl.uniform1f(u.uOutlineWidth, 0);
   currentMaterial = null;
 

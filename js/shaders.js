@@ -110,6 +110,7 @@ uniform bool  uToon;
 uniform vec3  uFogColor;
 uniform float uFogDensity;
 uniform float uExposure;
+uniform float uWetness;
 
 // Material
 uniform int   uMode;                // 0 lit, 1 glowing, 2 sky, 3 light shaft, 4 toon outline
@@ -162,16 +163,25 @@ float shadowPCF(sampler2DShadow map, vec4 coord, float texel, float bias) {
   return uToon ? step(0.5, lit) : lit;
 }
 
-// Blinn-Phong diffuse + specular for one light, or banded toon lighting
+// Blinn-Phong lighting
 vec3 shade(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo) {
   float diff = max(dot(N, L), 0.0);
   vec3 H = normalize(L + V);
-  float spec = diff > 0.0 ? pow(max(dot(N, H), 0.0), uShininess) : 0.0;
+
+  // Adjust material properties based on wetness
+  float wetSpecular = mix(uSpecular, max(uSpecular, 0.8), uWetness);
+  float wetShininess = mix(uShininess, max(uShininess, 64.0), uWetness);
+
+  float spec = diff > 0.0
+    ? pow(max(dot(N, H), 0.0), wetShininess)
+    : 0.0;
+
   if (uToon) {
     diff = diff > 0.55 ? 1.0 : (diff > 0.2 ? 0.55 : (diff > 0.0 ? 0.2 : 0.0));
     spec = step(0.6, spec);
   }
-  return radiance * (diff * albedo + uSpecular * spec);
+
+  return radiance * (diff * albedo + wetSpecular * spec);
 }
 
 // Filmic tone mapping (Narkowicz's ACES fit) squeezes bright lantern light into
@@ -233,6 +243,9 @@ void main() {
     fragColor = vec4(finalColor(albedo * uEmissive, dist), 1.0);
     return;
   }
+
+  // Wet surfaces absorb more diffuse light
+  albedo *= mix(1.0, 0.75, uWetness);
 
   // Ng: the real (geometric) surface normal. N: the one used for lighting,
   // tilted per pixel by the normal map.

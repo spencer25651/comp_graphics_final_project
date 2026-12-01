@@ -478,7 +478,9 @@ function renderFrame(dt = 1 / 60) {
   updateRain(dt, player.pos);
 
   for (const node of level.roof) node.castShadow = settings.roofShadows || node.alwaysShadow;
-  MAT.shaft.alpha = settings.night ? 0 : 0.35;   // no sunbeams at night (the floodlight beam stays)
+  MAT.shaft.alpha = settings.night
+  ? 0
+  : 0.35 * (1 - weather.cloudiness);  // no sunbeams at night (the floodlight beam stays)
   const items = collectDrawItems(level.root, []);
 
   // Lantern positions come from each lantern body's world matrix (computed while
@@ -505,19 +507,46 @@ function renderFrame(dt = 1 / 60) {
   // Both the density and the color ease toward their goals, so stepping out the
   // loft door (or respawning) fades the haze instead of switching it in one frame.
   const outside = !insideBarn(player.pos);
-  const fogGoal = outside ? 0.004 : level.sections[level.checkpoints[state.checkpoint].section].fog;
+  const baseFog = outside
+    ? 0.004
+    : level.sections[level.checkpoints[state.checkpoint].section].fog;
+
+  const weatherFog = outside
+    ? 0.025 * weather.cloudiness
+    : 0.003 * weather.cloudiness;
+
+  const fogGoal = baseFog + weatherFog;
   state.fog = damp(state.fog, fogGoal, 1.5, dt);
-  const fogColorGoal = settings.night ? [0.02, 0.025, 0.05] : outside ? [0.55, 0.6, 0.7] : [0.11, 0.09, 0.07];
+  const baseFogColor = settings.night
+    ? [0.02, 0.025, 0.05]
+    : outside
+      ? [0.55, 0.6, 0.7]
+      : [0.11, 0.09, 0.07];
+
+  const overcastFogColor = settings.night
+    ? [0.025, 0.03, 0.045]
+    : outside
+      ? [0.35, 0.39, 0.44]
+      : [0.10, 0.11, 0.13];
+
+  const fogColorGoal = vlerp(
+    baseFogColor,
+    overcastFogColor,
+    weather.cloudiness
+  );
   state.fogColor = state.fogColor.map((c, i) => damp(c, fogColorGoal[i], 1.5, dt));
+  const weatherLighting = getWeatherLighting(settings.night);
 
   const frameInfo = {
     viewProj: camera.viewProj, cameraPos: camera.pos, fov: camera.fov,
     // Night: a dim blue moon instead of the sun, and much less ambient light,
     // so the lanterns and the floodlight stand out
-    sunDir: level.sunDir, sunColor: settings.night ? [0.12, 0.15, 0.3] : [2.1, 1.85, 1.5],
-    skyAmbient: settings.night ? [0.03, 0.04, 0.07] : [0.2, 0.22, 0.28],
-    groundAmbient: settings.night ? [0.02, 0.015, 0.01] : [0.14, 0.1, 0.07],
+    sunDir: level.sunDir,
+    sunColor: weatherLighting.sunColor,
+    skyAmbient: weatherLighting.skyAmbient,
+    groundAmbient: weatherLighting.groundAmbient,
     night: settings.night, lights, spot,
+    wetness: weather.wetness,
     fogColor: state.fogColor,
     fogDensity: settings.fog ? state.fog : 0,
     exposure: 1.0, toon: settings.toon, shadows: settings.shadows,

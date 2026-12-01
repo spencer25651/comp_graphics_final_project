@@ -116,3 +116,37 @@ function updateRain(dt, center) {
     rainVertices[offset + 5] = drop.z;
   }
 }
+
+function getWeatherLighting(night) {
+  const cloudiness = weather.cloudiness;
+
+  const clearSun = night
+    ? [0.12, 0.15, 0.3]
+    : [2.1, 1.85, 1.5];
+
+  const overcastSun = night
+    ? [0.03, 0.04, 0.08]
+    : [0.35, 0.40, 0.50];
+
+  const clearSky = night
+    ? [0.03, 0.04, 0.07]
+    : [0.2, 0.22, 0.28];
+
+  const overcastSky = night
+    ? [0.02, 0.025, 0.04]
+    : [0.12, 0.14, 0.18];
+
+  const clearGround = night
+    ? [0.02, 0.015, 0.01]
+    : [0.14, 0.1, 0.07];
+
+  const overcastGround = night
+    ? [0.01, 0.01, 0.01]
+    : [0.07, 0.08, 0.09];
+
+  return {
+    sunColor: vlerp(clearSun, overcastSun, cloudiness),
+    skyAmbient: vlerp(clearSky, overcastSky, cloudiness),
+    groundAmbient: vlerp(clearGround, overcastGround, cloudiness)
+  };
+}
