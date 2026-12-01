@@ -128,33 +128,48 @@ function updateRain(dt, center) {
   }
 }
 
-function getWeatherLighting(night) {
+function getWeatherLighting(nightAmount) {
   const cloudiness = weather.cloudiness;
 
-  const clearSun = night
-    ? [0.12, 0.15, 0.3]
-    : [2.1, 1.85, 1.5];
+  // Interpolate between clear daytime and nighttime lighting
+  const clearSun = vlerp(
+    [2.1, 1.85, 1.5],
+    [0.12, 0.15, 0.3],
+    nightAmount
+  );
 
-  const overcastSun = night
-    ? [0.03, 0.04, 0.08]
-    : [0.35, 0.40, 0.50];
+  // Interpolate between overcast daytime and nighttime lighting
+  const overcastSun = vlerp(
+    [0.35, 0.40, 0.50],
+    [0.03, 0.04, 0.08],
+    nightAmount
+  );
 
-  const clearSky = night
-    ? [0.03, 0.04, 0.07]
-    : [0.2, 0.22, 0.28];
+  const clearSky = vlerp(
+    [0.2, 0.22, 0.28],
+    [0.03, 0.04, 0.07],
+    nightAmount
+  );
 
-  const overcastSky = night
-    ? [0.02, 0.025, 0.04]
-    : [0.12, 0.14, 0.18];
+  const overcastSky = vlerp(
+    [0.12, 0.14, 0.18],
+    [0.02, 0.025, 0.04],
+    nightAmount
+  );
 
-  const clearGround = night
-    ? [0.02, 0.015, 0.01]
-    : [0.14, 0.1, 0.07];
+  const clearGround = vlerp(
+    [0.14, 0.1, 0.07],
+    [0.02, 0.015, 0.01],
+    nightAmount
+  );
 
-  const overcastGround = night
-    ? [0.01, 0.01, 0.01]
-    : [0.07, 0.08, 0.09];
+  const overcastGround = vlerp(
+    [0.07, 0.08, 0.09],
+    [0.01, 0.01, 0.01],
+    nightAmount
+  );
 
+  // Apply the current weather conditions
   const sunColor = vlerp(
     clearSun, overcastSun, cloudiness
   );

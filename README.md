@@ -51,3 +51,4 @@ Each one switches a single technique on or off while you play, so you can show w
 | 8 | Show sun shadow map | the depth texture itself, drawn in the corner |
 | 9 | Night | dim moonlight, so the lanterns and the floodlight carry the scene |
 | 0 | Minimap | the level drawn again from above with an orthographic camera |
+| C | Day/Night Cycle | continuously changing sunlight, shadows, sky colors, and fog to simulate sunrise, daytime, sunset, and nighttime |

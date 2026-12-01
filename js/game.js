@@ -16,13 +16,14 @@ const state = {
 const settings = {
   toon: false, shadows: true, textures: true, fog: true, lights: true,
   particles: true, shafts: true, roofShadows: false, showShadowMap: false,
-  night: false, minimap: true, normalMaps: true
+  night: false, dayNightCycle: false,
+  minimap: true, normalMaps: true
 };
 const SETTING_KEYS = {
   KeyT: ["toon", "Toon shading"], Digit1: ["shadows", "Shadow maps"], Digit2: ["textures", "Textures"],
   Digit3: ["fog", "Fog"], Digit4: ["lights", "Lantern lights"], Digit5: ["particles", "Particles"],
   Digit6: ["shafts", "Light shafts"], Digit7: ["roofShadows", "Roof casts shadows"], Digit8: ["showShadowMap", "Shadow map view"],
-  Digit9: ["night", "Night"], Digit0: ["minimap", "Minimap"], KeyN: ["normalMaps", "Normal maps"]
+  Digit9: ["night", "Night"], Digit0: ["minimap", "Minimap"], KeyN: ["normalMaps", "Normal maps"], KeyC: ["dayNightCycle", "Day/Night Cycle"]
 };
 
 const sunMap = createShadowMap(2048);
@@ -51,6 +52,13 @@ document.addEventListener("keydown", e => {
   if (e.code === "KeyM") { audio.muted = !audio.muted; toast("Sound: " + (audio.muted ? "OFF" : "ON")); }
   if (SETTING_KEYS[e.code]) {
     const [key, label] = SETTING_KEYS[e.code];
+
+    // Prevent manual night selection during the automatic cycle
+    if (key === "night" && settings.dayNightCycle) {
+      toast("Day/Night Cycle is enabled");
+      return;
+    }
+
     settings[key] = !settings[key];
     syncSettingsUI();
     toast(label + ": " + (settings[key] ? "ON" : "OFF"));
@@ -457,9 +465,9 @@ function frame(now) {
 
 // Orthographic sun "camera" over a 60x60 area around the pig. The view is snapped
 // to whole shadow-map texels so shadow edges don't shimmer as the box follows the pig.
-function sunShadowMatrix(center) {
+function sunShadowMatrix(center, sunDir) {
   const R = 30;
-  let view = lookAt(vadd(center, vscale(level.sunDir, 60)), center);
+  let view = lookAt(vadd(center, vscale(sunDir, 60)), center);
   const texel = 2 * R / sunMap.size;
   const o = transformPoint(view, [0, 0, 0]);
   view = multiply(translate(Math.round(o[0] / texel) * texel - o[0], Math.round(o[1] / texel) * texel - o[1], 0), view);
@@ -474,13 +482,15 @@ function insideBarn([x, y, z]) {
 }
 
 function renderFrame(dt = 1 / 60) {
+  updateDayNight(dt, settings.dayNightCycle, settings.night);
   updateWeather(dt);
   updateRain(dt, player.pos);
 
   for (const node of level.roof) node.castShadow = settings.roofShadows || node.alwaysShadow;
-  MAT.shaft.alpha = settings.night
-  ? 0
-  : 0.35 * (1 - weather.cloudiness);  // no sunbeams at night (the floodlight beam stays)
+  MAT.shaft.alpha =
+    0.35 *
+    dayNight.daylight *
+    (1 - weather.cloudiness);  // no sunbeams at night (the floodlight beam stays)
   const items = collectDrawItems(level.root, []);
 
   // Lantern positions come from each lantern body's world matrix (computed while
@@ -491,8 +501,21 @@ function renderFrame(dt = 1 / 60) {
     lights.sort((a, b) => vdist(a.pos, camera.target) - vdist(b.pos, camera.target));
   }
 
-  if (settings.shadows) renderShadowMap(sunMap, sunShadowMatrix(camera.target), items);
-  else sunMap.matrix = sunShadowMatrix(camera.target);
+  const sunDir = getDayNightSunDir(
+    settings.dayNightCycle,
+    level.sunDir
+  );
+
+  const sunMatrix = sunShadowMatrix(
+    camera.target,
+    sunDir
+  );
+
+  if (settings.shadows) {
+    renderShadowMap(sunMap, sunMatrix, items);
+  } else {
+    sunMap.matrix = sunMatrix;
+  }
 
   const S = level.searchlight;
   let spot = null;
@@ -517,37 +540,72 @@ function renderFrame(dt = 1 / 60) {
 
   const fogGoal = baseFog + weatherFog;
   state.fog = damp(state.fog, fogGoal, 1.5, dt);
-  const baseFogColor = settings.night
-    ? [0.02, 0.025, 0.05]
-    : outside
+  // Interpolate between daytime and nighttime fog
+  const baseFogColor = vlerp(
+    outside
       ? [0.55, 0.6, 0.7]
-      : [0.11, 0.09, 0.07];
+      : [0.11, 0.09, 0.07],
+    [0.02, 0.025, 0.05],
+    dayNight.nightAmount
+  );
 
-  const overcastFogColor = settings.night
-    ? [0.025, 0.03, 0.045]
-    : outside
+  // Interpolate between daytime and nighttime overcast fog
+  const overcastFogColor = vlerp(
+    outside
       ? [0.35, 0.39, 0.44]
-      : [0.10, 0.11, 0.13];
+      : [0.10, 0.11, 0.13],
+    [0.025, 0.03, 0.045],
+    dayNight.nightAmount
+  );
 
-  const fogColorGoal = vlerp(
+  // Blend clear and overcast fog based on weather
+  let fogColorGoal = vlerp(
     baseFogColor,
     overcastFogColor,
     weather.cloudiness
   );
+
+  // Add warmer fog colors during sunrise and sunset
+  const fogTwilightColor = outside
+    ? [0.65, 0.32, 0.22]
+    : [0.18, 0.10, 0.07];
+
+  fogColorGoal = vlerp(
+    fogColorGoal,
+    fogTwilightColor,
+    dayNight.twilight * (1 - weather.cloudiness) * 0.7
+  );
   state.fogColor = state.fogColor.map((c, i) => damp(c, fogColorGoal[i], 1.5, dt));
-  const weatherLighting = getWeatherLighting(settings.night);
+  const weatherLighting = getWeatherLighting(dayNight.nightAmount);
+
+  // Warm environmental lighting during sunrise and sunset
+  const twilightStrength =
+    dayNight.twilight * (1 - weather.cloudiness);
+
+  weatherLighting.sunColor = vlerp(
+    weatherLighting.sunColor,
+    [1.4, 0.55, 0.2],
+    twilightStrength * 0.8 * (1 - weather.flash)
+  );
+
+  weatherLighting.skyAmbient = vlerp(
+    weatherLighting.skyAmbient,
+    [0.22, 0.12, 0.16],
+    twilightStrength * 0.6 * (1 - weather.flash)
+  );
 
   const frameInfo = {
     viewProj: camera.viewProj, cameraPos: camera.pos, fov: camera.fov,
     // Night: a dim blue moon instead of the sun, and much less ambient light,
     // so the lanterns and the floodlight stand out
-    sunDir: level.sunDir,
+    sunDir: sunDir,
     sunColor: weatherLighting.sunColor,
     skyAmbient: weatherLighting.skyAmbient,
     groundAmbient: weatherLighting.groundAmbient,
-    night: settings.night, lights, spot,
+    night: dayNight.nightAmount, lights, spot,
     wetness: weather.wetness,
     cloudiness: weather.cloudiness,
+    twilight: dayNight.twilight,
     rainIntensity: weather.rain,
     time: state.time,
     fogColor: state.fogColor,
@@ -615,10 +673,19 @@ function syncSettingsUI() {
     const box = $("opt-" + key);
     if (box) box.checked = settings[key];
   }
+
+  // Disable manual Night selection during the cycle
+  $("opt-night").disabled = settings.dayNightCycle;
 }
 for (const key in settings) {
   const box = $("opt-" + key);
-  if (box) box.addEventListener("change", () => settings[key] = box.checked);
+
+  if (box) {
+    box.addEventListener("change", () => {
+      settings[key] = box.checked;
+      syncSettingsUI();
+    });
+  }
 }
 syncSettingsUI();
 
