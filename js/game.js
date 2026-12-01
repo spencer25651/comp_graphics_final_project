@@ -475,7 +475,8 @@ function insideBarn([x, y, z]) {
 
 function renderFrame(dt = 1 / 60) {
   updateWeather(dt);
-  
+  updateRain(dt, player.pos);
+
   for (const node of level.roof) node.castShadow = settings.roofShadows || node.alwaysShadow;
   MAT.shaft.alpha = settings.night ? 0 : 0.35;   // no sunbeams at night (the floodlight beam stays)
   const items = collectDrawItems(level.root, []);
@@ -528,6 +529,10 @@ function renderFrame(dt = 1 / 60) {
     const [blended, additive] = packParticles();
     renderParticles(particleData, blended, additive, frameInfo);
   }
+
+  // Render weather particles
+  renderRain(frameInfo);
+
   if (settings.showShadowMap) renderShadowDebug(sunMap);
   if (settings.minimap && state.mode !== "title" && !state.ending) renderMinimap(items, player.pos);
 }

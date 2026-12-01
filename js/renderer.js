@@ -63,6 +63,7 @@ const LIT = createProgram(LIT_VS, LIT_FS, MESH_ATTRIBUTES);
 const DEPTH = createProgram(DEPTH_VS, DEPTH_FS, MESH_ATTRIBUTES);
 const PARTICLE = createProgram(PARTICLE_VS, PARTICLE_FS, PARTICLE_ATTRIBUTES);
 const QUAD = createProgram(QUAD_VS, QUAD_FS, {});
+const RAIN = createProgram(RAIN_VS, RAIN_FS, { aPosition: 0 });
 
 // Texture units: 0 = surface texture, 1 = sun shadow map, 2 = spot shadow map, 3 = debug,
 // 4 = normal map
@@ -334,6 +335,70 @@ function renderParticles(data, blendedCount, additiveCount, frame) {
   gl.drawArrays(gl.POINTS, blendedCount, additiveCount);
   gl.depthMask(true);
   gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);
+}
+
+
+// ---------------------------------------------------------------------------
+// Rain particle rendering
+// ---------------------------------------------------------------------------
+
+const rainVAO = gl.createVertexArray();
+const rainBuffer = gl.createBuffer();
+
+gl.bindVertexArray(rainVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, rainBuffer);
+
+gl.bufferData(
+  gl.ARRAY_BUFFER,
+  1200 * 6 * Float32Array.BYTES_PER_ELEMENT,
+  gl.DYNAMIC_DRAW
+);
+
+gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+gl.enableVertexAttribArray(0);
+
+gl.bindVertexArray(null);
+
+function renderRain(frame) {
+  const count = rainDrops.length;
+
+  if (count === 0) return;
+
+  gl.useProgram(RAIN.program);
+
+  gl.uniformMatrix4fv(
+    RAIN.u.uViewProj,
+    false,
+    frame.viewProj
+  );
+
+  gl.uniform1f(
+    RAIN.u.uRainIntensity,
+    weather.rain
+  );
+
+  gl.bindVertexArray(rainVAO);
+  gl.bindBuffer(gl.ARRAY_BUFFER, rainBuffer);
+
+  gl.bufferSubData(
+    gl.ARRAY_BUFFER,
+    0,
+    rainVertices,
+    0,
+    count * 6
+  );
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  gl.depthMask(false);
+
+  gl.drawArrays(gl.LINES, 0, count * 2);
+
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+
   gl.bindVertexArray(null);
 }
 

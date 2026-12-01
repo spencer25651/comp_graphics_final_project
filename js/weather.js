@@ -49,3 +49,70 @@ function updateWeather(dt) {
     weather.wetness, target.wetness, 0.5, dt
   );
 }
+
+const MAX_RAIN_DROPS = 1200;
+const RAIN_RADIUS = 18;
+const RAIN_HEIGHT = 16;
+
+const rainDrops = [];
+const rainVertices = new Float32Array(MAX_RAIN_DROPS * 6);
+
+function resetRainDrop(drop, center, randomHeight = false) {
+  drop.x = center[0] + rand(-RAIN_RADIUS, RAIN_RADIUS);
+
+  drop.y = center[1] + (
+    randomHeight ? rand(-5, RAIN_HEIGHT) : RAIN_HEIGHT
+  );
+
+  drop.z = center[2] + rand(-RAIN_RADIUS, RAIN_RADIUS);
+  drop.speed = rand(18, 25);
+  drop.length = rand(0.25, 0.5);
+}
+
+function updateRain(dt, center) {
+  const count = Math.floor(MAX_RAIN_DROPS * weather.rain);
+
+  while (rainDrops.length < count) {
+    const drop = {};
+    resetRainDrop(drop, center, true);
+    rainDrops.push(drop);
+  }
+
+  while (rainDrops.length > count) {
+    rainDrops.pop();
+  }
+
+  for (let i = 0; i < rainDrops.length; i++) {
+    const drop = rainDrops[i];
+
+    // Falling motion and wind
+    drop.x += 2.5 * dt;
+    drop.y -= drop.speed * dt;
+
+    // Recycle drops outside the active region
+    if (
+      drop.y < center[1] - 5 ||
+      drop.y > center[1] + RAIN_HEIGHT + 2 ||
+      Math.abs(drop.x - center[0]) > RAIN_RADIUS ||
+      Math.abs(drop.z - center[2]) > RAIN_RADIUS
+    ) {
+      resetRainDrop(drop, center);
+    }
+
+    const offset = i * 6;
+
+    // Bottom of raindrop
+    rainVertices[offset] = drop.x;
+    rainVertices[offset + 1] = drop.y;
+    rainVertices[offset + 2] = drop.z;
+
+    // Top of raindrop
+    rainVertices[offset + 3] =
+      drop.x - 2.5 * drop.length / drop.speed;
+
+    rainVertices[offset + 4] =
+      drop.y + drop.length;
+
+    rainVertices[offset + 5] = drop.z;
+  }
+}

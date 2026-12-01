@@ -354,3 +354,28 @@ void main() {
   fragColor = vec4(vec3(d * d), 1.0);
 }
 `;
+
+const RAIN_VS = `#version 300 es
+in vec3 aPosition;
+
+uniform mat4 uViewProj;
+
+void main() {
+  gl_Position = uViewProj * vec4(aPosition, 1.0);
+}
+`;
+
+const RAIN_FS = `#version 300 es
+precision mediump float;
+
+uniform float uRainIntensity;
+
+out vec4 fragColor;
+
+void main() {
+  fragColor = vec4(
+    0.65, 0.75, 0.9,
+    0.45 * uRainIntensity
+  );
+}
+`;
