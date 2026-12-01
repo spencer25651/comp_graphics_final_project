@@ -491,6 +491,18 @@ function renderFrame(dt = 1 / 60) {
     0.35 *
     dayNight.daylight *
     (1 - weather.cloudiness);  // no sunbeams at night (the floodlight beam stays)
+  const sunDir = getDayNightSunDir(
+    settings.dayNightCycle,
+    level.sunDir
+  );
+
+  // Align the barn light shafts with the current sun direction
+  for (const shaft of level.lightShafts) {
+    shaft.node.joint = multiply(
+      translate(...shaft.top),
+      alignY(sunDir)
+    );
+  }
   const items = collectDrawItems(level.root, []);
 
   // Lantern positions come from each lantern body's world matrix (computed while
@@ -500,11 +512,6 @@ function renderFrame(dt = 1 / 60) {
     lights = level.lanterns.map(l => ({ pos: transformPoint(l.body.world, [0, -0.42, 0]), color: LANTERN_COLOR }));
     lights.sort((a, b) => vdist(a.pos, camera.target) - vdist(b.pos, camera.target));
   }
-
-  const sunDir = getDayNightSunDir(
-    settings.dayNightCycle,
-    level.sunDir
-  );
 
   const sunMatrix = sunShadowMatrix(
     camera.target,
