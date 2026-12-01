@@ -112,6 +112,7 @@ uniform float uFogDensity;
 uniform float uExposure;
 uniform float uWetness;
 uniform float uCloudiness;
+uniform float uTwilight;
 uniform float uRainIntensity;
 uniform float uTime;
 uniform bool uIsWater;
@@ -282,6 +283,20 @@ void main() {
     vec3 sky = mix(vec3(0.95, 0.72, 0.45), vec3(0.18, 0.38, 0.85), smoothstep(-0.02, 0.55, dir.y));
     sky = mix(vec3(0.25, 0.35, 0.15), sky, smoothstep(-0.15, 0.0, dir.y));
     sky = mix(sky, vec3(0.01, 0.015, 0.04), uNight);   // night sky
+    
+    // Sunrise and sunset sky gradient
+    vec3 twilightHorizon = vec3(1.0, 0.32, 0.12);
+    vec3 twilightZenith = vec3(0.16, 0.08, 0.28);
+
+    vec3 twilightSky = mix(
+      twilightHorizon,
+      twilightZenith,
+      smoothstep(0.0, 0.65, dir.y)
+    );
+
+    // Blend the twilight colors into the existing sky
+    sky = mix(sky, twilightSky, uTwilight);
+
     // Overcast sky during rainy weather
     vec3 overcastSky = mix(
       vec3(0.25, 0.28, 0.32),

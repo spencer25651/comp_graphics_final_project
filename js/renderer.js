@@ -213,7 +213,7 @@ function renderScene(items, frame, sunMap, spotMap) {
   gl.uniform1f(u.uSunTexel, 1 / sunMap.size);
   gl.uniform3fv(u.uSkyAmbient, frame.skyAmbient);
   gl.uniform3fv(u.uGroundAmbient, frame.groundAmbient);
-  gl.uniform1f(u.uNight, frame.night ? 1 : 0);
+  gl.uniform1f(u.uNight, frame.night);
 
   const lights = frame.lights.slice(0, 8);
   gl.uniform1i(u.uNumLights, lights.length);
@@ -239,6 +239,7 @@ function renderScene(items, frame, sunMap, spotMap) {
   gl.uniform1f(u.uExposure, frame.exposure);
   gl.uniform1f(u.uWetness, frame.wetness);
   gl.uniform1f(u.uCloudiness, frame.cloudiness);
+  gl.uniform1f(u.uTwilight, frame.twilight);
   gl.uniform1f(u.uRainIntensity, frame.rainIntensity);
   gl.uniform1f(u.uTime, frame.time);
   gl.uniform1f(u.uOutlineWidth, 0);
@@ -474,6 +475,7 @@ function renderMinimap(items, center) {
   gl.uniform1f(u.uFogDensity, 0);
   gl.uniform1f(u.uWetness, 0);
   gl.uniform1f(u.uCloudiness, 0);
+  gl.uniform1f(u.uTwilight, 0);
   gl.uniform1f(u.uRainIntensity, 0);
   gl.uniform1f(u.uOutlineWidth, 0);
   currentMaterial = null;
