@@ -474,6 +474,8 @@ function insideBarn([x, y, z]) {
 }
 
 function renderFrame(dt = 1 / 60) {
+  updateWeather(dt);
+  
   for (const node of level.roof) node.castShadow = settings.roofShadows || node.alwaysShadow;
   MAT.shaft.alpha = settings.night ? 0 : 0.35;   // no sunbeams at night (the floodlight beam stays)
   const items = collectDrawItems(level.root, []);
@@ -582,6 +584,11 @@ for (const key in settings) {
   if (box) box.addEventListener("change", () => settings[key] = box.checked);
 }
 syncSettingsUI();
+
+// Weather selection
+$("opt-weather").addEventListener("change", e => {
+  setWeather(e.target.value);
+});
 
 $("startButton").addEventListener("click", startGame);
 $("againButton").addEventListener("click", startGame);
