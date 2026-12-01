@@ -25,7 +25,9 @@ const weather = {
   rain: 0,
   cloudiness: 0,
   wetness: 0,
-  flash: 0
+  flash: 0,
+  lightningTimer: 4,
+  lightningPulses: 0
 };
 
 function setWeather(mode) {
@@ -48,6 +50,8 @@ function updateWeather(dt) {
   weather.wetness = damp(
     weather.wetness, target.wetness, 0.5, dt
   );
+
+  updateLightning(dt);
 }
 
 const MAX_RAIN_DROPS = 1200;
@@ -94,12 +98,19 @@ function updateRain(dt, center) {
       drop.y < center[1] - 5 ||
       drop.y > center[1] + RAIN_HEIGHT + 2 ||
       Math.abs(drop.x - center[0]) > RAIN_RADIUS ||
-      Math.abs(drop.z - center[2]) > RAIN_RADIUS
+      Math.abs(drop.z - center[2]) > RAIN_RADIUS ||
+      isSheltered(drop.x, drop.y, drop.z)
     ) {
       resetRainDrop(drop, center);
     }
 
     const offset = i * 6;
+
+    // Hide any raindrop that respawns underneath the roof
+    if (isSheltered(drop.x, drop.y, drop.z)) {
+      rainVertices.fill(0, offset, offset + 6);
+      continue;
+    }
 
     // Bottom of raindrop
     rainVertices[offset] = drop.x;
@@ -144,9 +155,77 @@ function getWeatherLighting(night) {
     ? [0.01, 0.01, 0.01]
     : [0.07, 0.08, 0.09];
 
+  const sunColor = vlerp(
+    clearSun, overcastSun, cloudiness
+  );
+
+  const skyAmbient = vlerp(
+    clearSky, overcastSky, cloudiness
+  );
+
+  const groundAmbient = vlerp(
+    clearGround, overcastGround, cloudiness
+  );
+
+  // Cool white lightning illumination
+  const lightningColor = [0.8, 0.9, 1.0];
+
+  for (let i = 0; i < 3; i++) {
+    sunColor[i] += lightningColor[i] * weather.flash * 1.5;
+    skyAmbient[i] += lightningColor[i] * weather.flash * 0.6;
+    groundAmbient[i] += lightningColor[i] * weather.flash * 0.3;
+  }
+
   return {
-    sunColor: vlerp(clearSun, overcastSun, cloudiness),
-    skyAmbient: vlerp(clearSky, overcastSky, cloudiness),
-    groundAmbient: vlerp(clearGround, overcastGround, cloudiness)
+    sunColor,
+    skyAmbient,
+    groundAmbient
   };
+}
+
+function updateLightning(dt) {
+  // Gradually fade the previous lightning flash
+  weather.flash *= Math.exp(-12 * dt);
+
+  if (!WEATHER[weather.mode].lightning) {
+    weather.lightningTimer = 4;
+    weather.lightningPulses = 0;
+    return;
+  }
+
+  weather.lightningTimer -= dt;
+
+  if (weather.lightningTimer <= 0) {
+    // Generate a lightning flash
+    weather.flash = rand(0.7, 1.0);
+
+    if (weather.lightningPulses > 0) {
+      weather.lightningPulses--;
+      weather.lightningTimer = rand(0.25, 0.4);
+    } else {
+      // Time until the next lightning event
+      weather.lightningTimer = rand(5, 12);
+
+      // Occasionally generate a second flash
+      if (Math.random() < 0.35) {
+        weather.lightningPulses = 1;
+        weather.lightningTimer = rand(0.25, 0.4);
+      }
+    }
+  }
+}
+
+// Determine whether a world-space position is sheltered
+function isSheltered(x, y, z) {
+  if (
+    x < -10 || x > 112 ||
+    Math.abs(z) > 14
+  ) {
+    return false;
+  }
+
+  // Calculate the height of the sloped barn roof
+  const roofHeight = 30 - (10 / 14) * Math.abs(z);
+
+  return y < roofHeight;
 }

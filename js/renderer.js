@@ -161,6 +161,7 @@ function setMaterial(m) {
   currentMaterial = m;
   const u = LIT.u;
   gl.uniform1i(u.uMode, m.mode);
+  gl.uniform1i(u.uIsWater, m === MAT.water ? 1 : 0);
   gl.uniform3fv(u.uColor, m.color);
   gl.uniform1f(u.uSpecular, m.specular);
   gl.uniform1f(u.uShininess, m.shininess);
@@ -237,6 +238,8 @@ function renderScene(items, frame, sunMap, spotMap) {
   gl.uniform1f(u.uFogDensity, frame.fogDensity);
   gl.uniform1f(u.uExposure, frame.exposure);
   gl.uniform1f(u.uWetness, frame.wetness);
+  gl.uniform1f(u.uRainIntensity, frame.rainIntensity);
+  gl.uniform1f(u.uTime, frame.time);
   gl.uniform1f(u.uOutlineWidth, 0);
 
   gl.activeTexture(gl.TEXTURE1);
@@ -469,6 +472,7 @@ function renderMinimap(items, center) {
   gl.uniform3fv(u.uCameraPos, eye);
   gl.uniform1f(u.uFogDensity, 0);
   gl.uniform1f(u.uWetness, 0);
+  gl.uniform1f(u.uRainIntensity, 0);
   gl.uniform1f(u.uOutlineWidth, 0);
   currentMaterial = null;
 

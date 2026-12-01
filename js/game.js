@@ -547,6 +547,8 @@ function renderFrame(dt = 1 / 60) {
     groundAmbient: weatherLighting.groundAmbient,
     night: settings.night, lights, spot,
     wetness: weather.wetness,
+    rainIntensity: weather.rain,
+    time: state.time,
     fogColor: state.fogColor,
     fogDensity: settings.fog ? state.fog : 0,
     exposure: 1.0, toon: settings.toon, shadows: settings.shadows,
