@@ -110,6 +110,11 @@ uniform bool  uToon;
 uniform vec3  uFogColor;
 uniform float uFogDensity;
 uniform float uExposure;
+uniform float uWetness;
+uniform float uCloudiness;
+uniform float uRainIntensity;
+uniform float uTime;
+uniform bool uIsWater;
 
 // Material
 uniform int   uMode;                // 0 lit, 1 glowing, 2 sky, 3 light shaft, 4 toon outline
@@ -162,16 +167,47 @@ float shadowPCF(sampler2DShadow map, vec4 coord, float texel, float bias) {
   return uToon ? step(0.5, lit) : lit;
 }
 
-// Blinn-Phong diffuse + specular for one light, or banded toon lighting
+// Determine whether a fragment is exposed to rainfall
+float weatherExposure(vec3 p) {
+  if (
+    p.x < -10.0 || p.x > 112.0 ||
+    abs(p.z) > 14.0
+  ) {
+    return 1.0;
+  }
+
+  float roofHeight = 30.0 -
+                     (10.0 / 14.0) * abs(p.z);
+
+  return p.y >= roofHeight - 0.15 ? 1.0 : 0.0;
+}
+
+// Blinn-Phong lighting
 vec3 shade(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo) {
   float diff = max(dot(N, L), 0.0);
   vec3 H = normalize(L + V);
-  float spec = diff > 0.0 ? pow(max(dot(N, H), 0.0), uShininess) : 0.0;
+
+  // Adjust material properties based on wetness
+  float localWetness = uWetness * weatherExposure(vWorld);
+
+  float wetSpecular = mix(
+    uSpecular, max(uSpecular, 0.8), localWetness
+  );
+
+  float wetShininess = mix(
+    uShininess, max(uShininess, 64.0), localWetness
+  );
+
+  float spec = diff > 0.0
+    ? pow(max(dot(N, H), 0.0), wetShininess)
+    : 0.0;
+
   if (uToon) {
     diff = diff > 0.55 ? 1.0 : (diff > 0.2 ? 0.55 : (diff > 0.0 ? 0.2 : 0.0));
     spec = step(0.6, spec);
   }
-  return radiance * (diff * albedo + uSpecular * spec);
+
+  return radiance * (diff * albedo + wetSpecular * spec);
 }
 
 // Filmic tone mapping (Narkowicz's ACES fit) squeezes bright lantern light into
@@ -193,6 +229,48 @@ vec3 finalColor(vec3 linear, float dist) {
   return pow(toneMap(c), vec3(1.0 / 2.2));
 }
 
+// Deterministic pseudo-random value for each grid cell
+float rainHash(vec2 p) {
+  return fract(
+    sin(dot(p, vec2(127.1, 311.7))) * 43758.5453
+  );
+}
+
+// Procedural rain ripple height field
+float rainRippleHeight(vec2 p) {
+  vec2 cell = floor(p);
+  float height = 0.0;
+
+  for (int x = -1; x <= 1; x++) {
+    for (int y = -1; y <= 1; y++) {
+      vec2 id = cell + vec2(float(x), float(y));
+
+      vec2 center = id + vec2(
+        rainHash(id),
+        rainHash(id + vec2(19.7, 8.3))
+      );
+
+      // Each ripple begins at a different time
+      float age = fract(
+        uTime * 1.4 + rainHash(id + vec2(5.2, 9.1))
+      );
+
+      float radius = age * 0.8;
+      float distanceToCenter = length(p - center);
+      float ring = distanceToCenter - radius;
+
+      // Expanding ring that fades over time
+      float envelope = exp(-80.0 * ring * ring);
+      float fade = (1.0 - age) *
+                   smoothstep(0.0, 0.08, age);
+
+      height += sin(ring * 28.0) * envelope * fade;
+    }
+  }
+
+  return height * 0.035 * uRainIntensity;
+}
+
 void main() {
   vec3 toCamera = uCameraPos - vWorld;
   float dist = length(toCamera);
@@ -204,8 +282,17 @@ void main() {
     vec3 sky = mix(vec3(0.95, 0.72, 0.45), vec3(0.18, 0.38, 0.85), smoothstep(-0.02, 0.55, dir.y));
     sky = mix(vec3(0.25, 0.35, 0.15), sky, smoothstep(-0.15, 0.0, dir.y));
     sky = mix(sky, vec3(0.01, 0.015, 0.04), uNight);   // night sky
+    // Overcast sky during rainy weather
+    vec3 overcastSky = mix(
+      vec3(0.25, 0.28, 0.32),
+      vec3(0.015, 0.02, 0.035),
+      uNight
+    );
+    sky = mix(sky, overcastSky, uCloudiness);
     float s = max(dot(dir, uSunDir), 0.0);
-    sky += uSunColor * (pow(s, 600.0) * 8.0 + pow(s, 12.0) * 0.25);
+    sky += uSunColor *
+       (pow(s, 600.0) * 8.0 + pow(s, 12.0) * 0.25) *
+       (1.0 - uCloudiness);
     fragColor = vec4(pow(toneMap(sky), vec3(1.0 / 2.2)), 1.0);
     return;
   }
@@ -234,11 +321,41 @@ void main() {
     return;
   }
 
+  // Wet surfaces absorb more diffuse light
+  albedo *= mix(
+    1.0, 0.75,
+    uWetness * weatherExposure(vWorld)
+  );
+
   // Ng: the real (geometric) surface normal. N: the one used for lighting,
   // tilted per pixel by the normal map.
   vec3 Ng = normalize(vNormal);
   if (!gl_FrontFacing) Ng = -Ng;        // two-sided lighting for open shapes
   vec3 N = uUseNormalMap ? perturbNormal(Ng, vWorld, vUV) : Ng;
+
+  // Rain-induced procedural bump mapping on water
+  if (uIsWater && uRainIntensity > 0.01 && Ng.y > 0.5 && weatherExposure(vWorld) > 0.5) {
+    vec2 p = vWorld.xz * 2.5;
+
+    float epsilon = 0.01;
+
+    float h = rainRippleHeight(p);
+
+    float hx = rainRippleHeight(
+      p + vec2(epsilon, 0.0)
+    );
+
+    float hz = rainRippleHeight(
+      p + vec2(0.0, epsilon)
+    );
+
+    float dx = (hx - h) / epsilon;
+    float dz = (hz - h) / epsilon;
+
+    N = normalize(
+      N + vec3(-dx, 0.0, -dz)
+    );
+  }
 
   vec3 ambient = mix(uGroundAmbient, uSkyAmbient, 0.5 + 0.5 * N.y);
   if (uToon) ambient = mix(uGroundAmbient, uSkyAmbient, 0.75);
@@ -352,5 +469,30 @@ out vec4 fragColor;
 void main() {
   float d = texture(uDepth, vUV).r;
   fragColor = vec4(vec3(d * d), 1.0);
+}
+`;
+
+const RAIN_VS = `#version 300 es
+in vec3 aPosition;
+
+uniform mat4 uViewProj;
+
+void main() {
+  gl_Position = uViewProj * vec4(aPosition, 1.0);
+}
+`;
+
+const RAIN_FS = `#version 300 es
+precision mediump float;
+
+uniform float uRainIntensity;
+
+out vec4 fragColor;
+
+void main() {
+  fragColor = vec4(
+    0.65, 0.75, 0.9,
+    0.45 * uRainIntensity
+  );
 }
 `;

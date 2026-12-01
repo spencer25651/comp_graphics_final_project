@@ -123,6 +123,14 @@
         <label><input type="checkbox" id="opt-night"> <kbd>9</kbd> Night</label>
         <label><input type="checkbox" id="opt-minimap"> <kbd>0</kbd> Minimap</label>
         <label><kbd>M</kbd> Mute sound</label>
+        <label>
+          Weather:
+          <select id="opt-weather">
+            <option value="clear">Clear</option>
+            <option value="rain">Rain</option>
+            <option value="storm">Thunderstorm</option>
+          </select>
+        </label>
       </div>
       <button id="resumeButton">Resume</button>
       <button id="restartButton">Restart</button>
@@ -156,6 +164,7 @@
 
   <!-- Plain scripts (not ES modules) so the game runs from file:// by double-clicking -->
   <script src="js/math.js"></script>
+  <script src="js/weather.js"></script>
   <script src="js/geometry.js"></script>
   <script src="js/shaders.js"></script>
   <script src="js/renderer.js"></script>

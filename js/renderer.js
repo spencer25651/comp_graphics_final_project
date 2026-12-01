@@ -63,6 +63,7 @@ const LIT = createProgram(LIT_VS, LIT_FS, MESH_ATTRIBUTES);
 const DEPTH = createProgram(DEPTH_VS, DEPTH_FS, MESH_ATTRIBUTES);
 const PARTICLE = createProgram(PARTICLE_VS, PARTICLE_FS, PARTICLE_ATTRIBUTES);
 const QUAD = createProgram(QUAD_VS, QUAD_FS, {});
+const RAIN = createProgram(RAIN_VS, RAIN_FS, { aPosition: 0 });
 
 // Texture units: 0 = surface texture, 1 = sun shadow map, 2 = spot shadow map, 3 = debug,
 // 4 = normal map
@@ -160,6 +161,7 @@ function setMaterial(m) {
   currentMaterial = m;
   const u = LIT.u;
   gl.uniform1i(u.uMode, m.mode);
+  gl.uniform1i(u.uIsWater, m === MAT.water ? 1 : 0);
   gl.uniform3fv(u.uColor, m.color);
   gl.uniform1f(u.uSpecular, m.specular);
   gl.uniform1f(u.uShininess, m.shininess);
@@ -235,6 +237,10 @@ function renderScene(items, frame, sunMap, spotMap) {
   gl.uniform3fv(u.uFogColor, frame.fogColor);
   gl.uniform1f(u.uFogDensity, frame.fogDensity);
   gl.uniform1f(u.uExposure, frame.exposure);
+  gl.uniform1f(u.uWetness, frame.wetness);
+  gl.uniform1f(u.uCloudiness, frame.cloudiness);
+  gl.uniform1f(u.uRainIntensity, frame.rainIntensity);
+  gl.uniform1f(u.uTime, frame.time);
   gl.uniform1f(u.uOutlineWidth, 0);
 
   gl.activeTexture(gl.TEXTURE1);
@@ -339,6 +345,70 @@ function renderParticles(data, blendedCount, additiveCount, frame) {
 
 
 // ---------------------------------------------------------------------------
+// Rain particle rendering
+// ---------------------------------------------------------------------------
+
+const rainVAO = gl.createVertexArray();
+const rainBuffer = gl.createBuffer();
+
+gl.bindVertexArray(rainVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, rainBuffer);
+
+gl.bufferData(
+  gl.ARRAY_BUFFER,
+  rainVertices.byteLength,
+  gl.DYNAMIC_DRAW
+);
+
+gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+gl.enableVertexAttribArray(0);
+
+gl.bindVertexArray(null);
+
+function renderRain(frame) {
+  const count = rainDrops.length;
+
+  if (count === 0) return;
+
+  gl.useProgram(RAIN.program);
+
+  gl.uniformMatrix4fv(
+    RAIN.u.uViewProj,
+    false,
+    frame.viewProj
+  );
+
+  gl.uniform1f(
+    RAIN.u.uRainIntensity,
+    weather.rain
+  );
+
+  gl.bindVertexArray(rainVAO);
+  gl.bindBuffer(gl.ARRAY_BUFFER, rainBuffer);
+
+  gl.bufferSubData(
+    gl.ARRAY_BUFFER,
+    0,
+    rainVertices,
+    0,
+    count * 6
+  );
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  gl.depthMask(false);
+
+  gl.drawArrays(gl.LINES, 0, count * 2);
+
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+
+  gl.bindVertexArray(null);
+}
+
+
+// ---------------------------------------------------------------------------
 // Debug: show a shadow map in the corner of the screen
 // ---------------------------------------------------------------------------
 const emptyVAO = gl.createVertexArray();
@@ -402,6 +472,9 @@ function renderMinimap(items, center) {
   gl.uniformMatrix4fv(u.uViewProj, false, viewProj);
   gl.uniform3fv(u.uCameraPos, eye);
   gl.uniform1f(u.uFogDensity, 0);
+  gl.uniform1f(u.uWetness, 0);
+  gl.uniform1f(u.uCloudiness, 0);
+  gl.uniform1f(u.uRainIntensity, 0);
   gl.uniform1f(u.uOutlineWidth, 0);
   currentMaterial = null;
 
