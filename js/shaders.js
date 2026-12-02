@@ -86,6 +86,7 @@ uniform vec3  uSunDir;              // unit vector pointing TOWARD the sun
 uniform vec3  uSunColor;
 uniform sampler2DShadow uSunShadow;
 uniform float uSunTexel;            // 1 / shadow map size
+uniform float uSunShadowStrength;
 
 // Hemisphere ambient: sky color from above, bounce color from below
 uniform vec3 uSkyAmbient;
@@ -383,11 +384,29 @@ void main() {
   // Sun. Whether a surface faces the sun, and the shadow bias, use the real
   // normal: a bump can't make the back of a wall catch sunlight.
   float NdotL = dot(Ng, uSunDir);
+
+  // Smoothly fade direct sunlight at grazing angles
+  float facing = smoothstep(0.0, 0.2, NdotL);
+
   if (NdotL > 0.0) {
     float lit = 1.0;
-    // slope-scaled bias: surfaces at a grazing angle to the light need more
-    if (uShadows) lit = shadowPCF(uSunShadow, vSunCoord, uSunTexel, max(0.0025 * (1.0 - NdotL), 0.0006));
-    color += shade(N, V, uSunDir, uSunColor * lit, albedo);
+
+    if (uShadows) {
+      float shadow = shadowPCF(
+        uSunShadow,
+        vSunCoord,
+        uSunTexel,
+        max(0.0025 * (1.0 - NdotL), 0.0006)
+      );
+
+      lit = mix(1.0, shadow, uSunShadowStrength);
+    }
+
+    color += shade(
+      N, V, uSunDir,
+      uSunColor * lit * facing,
+      albedo
+    );
   }
 
   // Lantern point lights with a smooth range cut-off, so a light can be swapped

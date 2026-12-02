@@ -628,11 +628,22 @@ function renderFrame(dt = 1 / 60) {
     twilightStrength * 0.6 * (1 - weather.flash)
   );
 
+  // Fade directional shadows near sunrise and sunset
+  const shadowT = Math.max(
+    0,
+    Math.min(1, (Math.abs(dayNight.sunElevation) - 0.1) / 0.4)
+  );
+
+  const sunShadowStrength = settings.dayNightCycle
+    ? shadowT * shadowT * (3.0 - 2.0 * shadowT)
+    : 1.0;
+
   const frameInfo = {
     viewProj: camera.viewProj, cameraPos: camera.pos, fov: camera.fov,
     // Night: a dim blue moon instead of the sun, and much less ambient light,
     // so the lanterns and the floodlight stand out
     sunDir: sunDir,
+    sunShadowStrength: sunShadowStrength,
     sunColor: weatherLighting.sunColor,
     skyAmbient: weatherLighting.skyAmbient,
     groundAmbient: weatherLighting.groundAmbient,
