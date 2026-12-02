@@ -898,9 +898,9 @@ function buildFarmyard() {
 
   // Tall hog-wire fences along the sides, low rail fences across
   for (const s of [-1, 1]) {
-    solid([151, 2.1, s * YARD.z], [15, 2.1, 0.1], MAT.beam, { invisible: true, camera: false });
-    for (let x = 136; x <= 166; x += 2.5) box([x, 2.1, s * YARD.z], [0.1, 2.1, 0.1], MAT.beam);
-    for (const y of [0.6, 1.5, 2.4, 3.3]) box([151, y, s * YARD.z], [15, 0.05, 0.04], MAT.darkMetal);
+    solid([139, 2.1, s * YARD.z], [27, 2.1, 0.1], MAT.beam, { invisible: true, camera: false });
+    for (let x = 116; x <= 166; x += 2.5) box([x, 2.1, s * YARD.z], [0.1, 2.1, 0.1], MAT.beam);
+    for (const y of [0.6, 1.5, 2.4, 3.3,]) box([139, y, s * YARD.z], [27, 0.05, 0.04], MAT.darkMetal);
   }
   const railFence = (x, z0, z1) => {
     solid([x, 0.55, (z0 + z1) / 2], [0.12, 0.55, (z1 - z0) / 2], MAT.beam, { invisible: true, camera: false });
