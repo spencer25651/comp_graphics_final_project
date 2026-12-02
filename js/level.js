@@ -876,6 +876,7 @@ function buildSilo() {
   hazard([124.3, 0.2, 0], [11.8, 0.4, 13], "Splash! Pigs can't swim.", "splash");
   // falling past the pond, to the grass on either side, is also too far
   for (const s of [-1, 1]) hazard([124.3, 0.2, s * 27], [11.8, 0.4, 14], "Thud! That was a long way down.", "fall");
+  for (const s of [-1, 1]) hazard([139, 4.2, s * YARD.z], [27, 0.1, 0.1], "Thud! That was a long way down.", "fall");
   for (let i = 0; i < 14; i++) {
     const a = i * 0.9, r = 9 + (i % 3);
     part(level.root, "Reed", MESH.cylinder, MAT.husk, scale(0.04, 0.7, 0.04), translate(126.5 + r * Math.cos(a), 0.7, r * Math.sin(a) * 1.2));
