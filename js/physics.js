@@ -14,13 +14,14 @@ const MOVE = {
   shortHopGravity: 2.4,                       // extra gravity when the jump key is let go early
   coyoteTime: 0.1,                            // can still jump this long after walking off a ledge
   jumpBuffer: 0.13,                           // a jump pressed this long before landing still counts
-  stepHeight: 0.35                            // ledges this low are stepped onto automatically
+  stepHeight: 0.35,                           // ledges this low are stepped onto automatically
+  knockTime: 0.45, knockControl: 0.15         // after a hit, steering is this weak for this long
 };
 
 const player = {
   pos: [0, 0, 0], vel: [0, 0, 0], yaw: Math.PI / 2,
   onGround: false, ground: null, jumping: false,
-  coyote: 0, buffer: 0, squash: 0
+  coyote: 0, buffer: 0, squash: 0, stun: 0
 };
 
 const playerMin = () => [player.pos[0] - PLAYER_HALF[0], player.pos[1], player.pos[2] - PLAYER_HALF[2]];
@@ -56,8 +57,11 @@ function updatePlayer(dt, input, cameraYaw, events) {
   if (wishLen > 1) wish = vscale(wish, 1 / wishLen);
   const speed = input.sprint ? MOVE.sprint : MOVE.walk;
 
-  // Accelerate the horizontal velocity toward the target, by at most `accel`
-  const accel = (p.onGround ? MOVE.groundAccel : MOVE.airAccel) * dt;
+  // Accelerate the horizontal velocity toward the target, by at most `accel`.
+  // Right after a hit steering is weak, so the knockback actually carries the pig.
+  p.stun = Math.max(0, p.stun - dt);
+  const control = p.stun > 0 ? MOVE.knockControl : 1;
+  const accel = (p.onGround ? MOVE.groundAccel : MOVE.airAccel) * control * dt;
   const dvx = wish[0] * speed - p.vel[0], dvz = wish[2] * speed - p.vel[2];
   const dv = Math.hypot(dvx, dvz);
   const k = dv > accel ? accel / dv : 1;
@@ -155,9 +159,11 @@ function moveAxis(axis, amount, wasOnGround, events) {
       continue;
     }
 
-    // Walk up small steps instead of stopping against them
+    // Walk up small steps instead of stopping against them. A platform rising into
+    // the pig counts too, even mid-hop, so a lift doesn't shove it off the side
     const rise = bMax[1] - p.pos[1];
-    if (wasOnGround && rise > 0 && rise <= MOVE.stepHeight) {
+    const lift = Math.max(0, plat.delta[1]);
+    if ((wasOnGround || lift > 0) && rise > 0 && rise <= MOVE.stepHeight + lift) {
       p.pos[1] = bMax[1];
       continue;
     }
@@ -186,4 +192,5 @@ function land(plat, events) {
   if (p.vel[1] < 0) p.vel[1] = 0;
   p.onGround = true;
   p.ground = plat;
+  p.stun = 0;                                 // full control back once on the ground
 }
