@@ -499,7 +499,13 @@ function insideBarn([x, y, z]) {
 function renderFrame(dt = 1 / 60) {
   updateDayNight(dt, settings.dayNightCycle, settings.night);
   updateWeather(dt);
-  updateRain(dt, player.pos);
+  // Keep rain around the camera during the victory sequence
+  const rainCenter =
+    state.mode === "ending" || state.mode === "won"
+      ? camera.pos
+      : player.pos;
+
+  updateRain(dt, rainCenter);
 
   const sunDir = getDayNightSunDir(
     settings.dayNightCycle,
