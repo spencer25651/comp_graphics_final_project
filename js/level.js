@@ -653,7 +653,9 @@ function buildHayloft() {
   // and each swings in the gap between two tie beams.
   swing([11.5, 24.2, 7], 8.35, 0.29, 1.2, 0, [1.0, 0.15, 1.0]);
   swing([2, 24.2, 7], 8.35, 0.29, 1.2, Math.PI, [1.0, 0.15, 1.0]);
-  for (const x of [11.5, 2]) box([x, 24.4, 7], [0.2, 0.2, 7], MAT.beam);
+  // for (const x of [11.5, 2]) box([x, 24.4, 7], [0.2, 0.2, 7], MAT.beam);
+  
+  for (const x of [11.5, 2]) box([x, 24.4, 3.8], [0.2, 0.2, 3.8], MAT.beam);
   // A shelf hung from the roof: a step down from the catwalk to the first plank,
   // which swings underneath it with room to spare
   platform([13.6, 18.25, 7], [1.8, 0.15, 1.0], MAT.planks);
