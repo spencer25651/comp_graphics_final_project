@@ -735,8 +735,8 @@ function buildHayloft() {
   platform([-8.5, 15, 7], [5.5, 0.5, 3], MAT.planks);
   checkpoint([-6, 15.5, 7], [-4.5, 15.5, 9.3], Math.PI / 2, 10);
 
-  lantern([36, 19.7, 2.5], 1.2);
-  lantern([24, 19.7, 11], 1.2);
+  lantern([32, 19.7, 2.5], 1.2);
+  lantern([20, 19.7, 11], 1.2);
   lantern([8, 19.7, 11.5], 1.0);
   lantern([-4, 19.7, 2.5], 1.0);
 
