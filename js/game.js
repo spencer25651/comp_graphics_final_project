@@ -147,7 +147,7 @@ function respawn() {
   player.ground = null;
   player.onGround = false;
   player.jumping = false;
-  player.coyote = player.buffer = player.squash = 0;
+  player.coyote = player.buffer = player.squash = player.stun = 0;
   jumpPressed = false;
   player.yaw = cp.cameraYaw + Math.PI;
   camera.yaw = cp.cameraYaw;
@@ -323,17 +323,23 @@ function checkGameplay(dt) {
     if (player.vel[1] < 0 && player.pos[1] > cc[1]) {
       player.vel[1] = 13;
     } else {
-      knockBack([(Math.sign(player.pos[0] - c.x) || 1) * 9, 8, 0]);
+      // Back along the beam and sideways off it, away from the side the pig is on
+      const back = Math.sign(player.pos[0] - c.x) || 1;
+      const side = Math.sign(player.pos[2] - c.z) || (Math.random() < 0.5 ? -1 : 1);
+      knockBack([back * CHICKEN_KNOCK.back, CHICKEN_KNOCK.up, side * CHICKEN_KNOCK.side]);
     }
   }
 
-  // Crows knock the pig along the direction they're flying
+  // Crows knock the pig along the direction they're flying, and sideways off the ridge
   for (const c of level.crows) {
     if (c.cooldown > 0 || !touchingBox(c.pos, [0.35, 0.25, 0.35])) continue;
     c.cooldown = 1;
     SFX.caw();
     emit(8, { pos: c.pos, spread: 0.3, speed: 2, life: [0.6, 1.2], size: [0.08, 0.14], colors: [[0.1, 0.1, 0.12]], gravity: 2, drag: 2 });
-    knockBack([c.dir[0] * 6, 6.5, c.dir[2] * 6]);
+    // sideways is the flight direction turned 90 degrees, toward whichever side the pig is on
+    const perp = [-c.dir[2], 0, c.dir[0]];
+    const side = Math.sign(vdot(vsub(player.pos, c.pos), perp)) || 1;
+    knockBack(vadd(vscale(c.dir, CROW_KNOCK.back), vadd([0, CROW_KNOCK.up, 0], vscale(perp, side * CROW_KNOCK.side))));
   }
 
   // Weathervane arm: a spinning line segment at one height. The pig is hit if
@@ -351,7 +357,8 @@ function checkGameplay(dt) {
         v.cooldown = 0.6;
         SFX.clang();
         // push the way that part of the arm is moving: d/dangle of (cos, -sin) * along
-        knockBack([-Math.sin(v.angle) * Math.sign(along) * 6, 6, -Math.cos(v.angle) * Math.sign(along) * 6]);
+        // (no stun, the cupola top is small enough already)
+        knockBack([-Math.sin(v.angle) * Math.sign(along) * 6, 6, -Math.cos(v.angle) * Math.sign(along) * 6], 0);
       }
     }
   }
@@ -377,10 +384,18 @@ function checkGameplay(dt) {
   if (player.pos[0] > YARD.x1 + 1.5 && player.onGround) win();
 }
 
-function knockBack(vel) {
+// How hard enemies throw the pig (units per second): back, up, and sideways
+const CHICKEN_KNOCK = { back: 10, up: 8, side: 4 };
+const CROW_KNOCK = { back: 7, up: 6.5, side: 4 };
+
+// Throws the pig and weakens its steering for a moment (see MOVE.knockTime),
+// so the hit can't just be walked off
+function knockBack(vel, stun = MOVE.knockTime) {
   player.vel = vel;
   player.onGround = false;
   player.ground = null;
+  player.coyote = 0;                          // no jumping out of the hit
+  player.stun = stun;
 }
 
 // Sounds and particles for things the physics and level reported
