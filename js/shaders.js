@@ -313,6 +313,10 @@ void main() {
   }
 
   if (uMode == 3) {
+    // Hide the end caps of rectangular sunlight shafts
+    if (abs(vLocal.y) > 0.999) {
+      discard;
+    }
     // Additive light shaft (drawn with blending ONE, ONE): brightest at the
     // source end, fading along its length and toward its silhouette edges.
     // For shafts, uShininess sets how quickly the light fades along the length.

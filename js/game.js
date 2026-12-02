@@ -501,11 +501,29 @@ function renderFrame(dt = 1 / 60) {
   updateWeather(dt);
   updateRain(dt, player.pos);
 
+  const sunDir = getDayNightSunDir(
+    settings.dayNightCycle,
+    level.sunDir
+  );
+
+  updateLightShafts(
+    sunDir,
+    settings.dayNightCycle
+  );
+
   for (const node of level.roof) node.castShadow = settings.roofShadows || node.alwaysShadow;
+  const shaftElevation = settings.dayNightCycle
+    ? Math.max(
+        0,
+        Math.min(1, (dayNight.sunElevation - 0.2) / 0.3)
+      )
+    : 1.0;
+
   MAT.shaft.alpha =
     0.35 *
     dayNight.daylight *
-    (1 - weather.cloudiness);  // no sunbeams at night (the floodlight beam stays)
+    (1 - weather.cloudiness) *
+    shaftElevation;  // no sunbeams at night (the floodlight beam stays)
   const items = collectDrawItems(level.root, []);
 
   // Lantern positions come from each lantern body's world matrix (computed while
@@ -515,11 +533,6 @@ function renderFrame(dt = 1 / 60) {
     lights = level.lanterns.map(l => ({ pos: transformPoint(l.body.world, [0, -0.42, 0]), color: LANTERN_COLOR }));
     lights.sort((a, b) => vdist(a.pos, camera.target) - vdist(b.pos, camera.target));
   }
-
-  const sunDir = getDayNightSunDir(
-    settings.dayNightCycle,
-    level.sunDir
-  );
 
   const sunMatrix = sunShadowMatrix(
     camera.target,

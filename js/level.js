@@ -11,6 +11,7 @@ const level = {
   root: createNode("Barn"),
   platforms: [],      // solid boxes the pig collides with (some move)
   hazards: [],        // boxes that send the pig back to its checkpoint
+  lightShafts: [],
   lanterns: [],
   corn: [],
   checkpoints: [],
@@ -269,12 +270,73 @@ function windowBars(axis, fixed, [a0, a1, y0, y1]) {
   box(at((a0 + a1) / 2, (y0 + y1) / 2), size((a1 - a0) / 2, 0.05, 0.08), MAT.darkBeam, opts);
 }
 
-// Shaft of sunlight coming down through a hole in the roof
-function lightShaft(top, width, length) {
-  const node = part(level.root, "Light shaft", MESH.cylinder, MAT.shaft,
-    multiply(translate(0, -length, 0), scale(width, length, width)), multiply(translate(...top), alignY(level.sunDir)));
+// Calculate the shape of a rectangular light shaft
+function lightShaftShape(halfWidth, halfDepth, roofAngle, length, dir) {
+  const c = Math.cos(roofAngle);
+  const s = Math.sin(roofAngle);
+
+  return new Float32Array([
+    halfWidth, 0, 0, 0,
+
+    dir[0] * length,
+    dir[1] * length,
+    dir[2] * length, 0,
+
+    0, -s * halfDepth, c * halfDepth, 0,
+
+    -dir[0] * length,
+    -dir[1] * length,
+    -dir[2] * length, 1
+  ]);
+}
+
+// Rectangular shaft of sunlight aligned with a roof opening
+function lightShaft(top, halfWidth, halfDepth, roofAngle, length) {
+  const node = part(
+    level.root,
+    "Light shaft",
+    MESH.cube,
+    MAT.shaft,
+    lightShaftShape(
+      halfWidth,
+      halfDepth,
+      roofAngle,
+      length,
+      level.sunDir
+    ),
+    translate(...top)
+  );
+
   node.castShadow = false;
+
+  level.lightShafts.push({
+    node,
+    top,
+    halfWidth,
+    halfDepth,
+    roofAngle,
+    length
+  });
+
   return node;
+}
+
+// Update light shafts to follow the current sun direction
+function updateLightShafts(sunDir, cycleEnabled) {
+  for (const shaft of level.lightShafts) {
+    const length = cycleEnabled
+      ? (shaft.top[1] + 2.0) /
+        (2.0 * Math.max(sunDir[1], 0.2))
+      : shaft.length;
+
+    shaft.node.shape = lightShaftShape(
+      shaft.halfWidth,
+      shaft.halfDepth,
+      shaft.roofAngle,
+      length,
+      sunDir
+    );
+  }
 }
 
 function hazard(center, half, message, sound = "hurt") { level.hazards.push({ center, half, message, sound }); }
@@ -368,7 +430,15 @@ function buildBarn() {
         level.roof.push(node);
       }
       for (const g of gaps)
-        if (i > 0) lightShaft([(g[0] + g[1]) / 2, y - 0.3, z], (g[1] - g[0]) * 0.32, y / level.sunDir[1] / 2);
+        if (i > 0) {
+          lightShaft(
+            [(g[0] + g[1]) / 2, y, z],
+            (g[1] - g[0]) / 2 - 0.1,
+            stripW / 2 - 0.1,
+            side * alpha,
+            y / level.sunDir[1] / 2
+          );
+        }
     }
 
   // Roof trusses every 12 units: a tie beam across the barn at the eaves, a king
