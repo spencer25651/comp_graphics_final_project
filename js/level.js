@@ -723,7 +723,9 @@ function buildHayloft() {
   // and each swings in the gap between two tie beams.
   swing([11.5, 24.2, 7], 8.35, 0.29, 1.2, 0, [1.0, 0.15, 1.0]);
   swing([2, 24.2, 7], 8.35, 0.29, 1.2, Math.PI, [1.0, 0.15, 1.0]);
-  for (const x of [11.5, 2]) box([x, 24.4, 7], [0.2, 0.2, 7], MAT.beam);
+  // for (const x of [11.5, 2]) box([x, 24.4, 7], [0.2, 0.2, 7], MAT.beam);
+  
+  for (const x of [11.5, 2]) box([x, 24.4, 3.8], [0.2, 0.2, 3.8], MAT.beam);
   // A shelf hung from the roof: a step down from the catwalk to the first plank,
   // which swings underneath it with room to spare
   platform([13.6, 18.25, 7], [1.8, 0.15, 1.0], MAT.planks);
@@ -896,9 +898,9 @@ function buildFarmyard() {
 
   // Tall hog-wire fences along the sides, low rail fences across
   for (const s of [-1, 1]) {
-    solid([151, 1.3, s * YARD.z], [15, 1.3, 0.1], MAT.beam, { invisible: true, camera: false });
-    for (let x = 136; x <= 166; x += 2.5) box([x, 1.3, s * YARD.z], [0.1, 1.3, 0.1], MAT.beam);
-    for (const y of [0.6, 1.5, 2.4]) box([151, y, s * YARD.z], [15, 0.05, 0.04], MAT.darkMetal);
+    solid([151, 2.1, s * YARD.z], [15, 2.1, 0.1], MAT.beam, { invisible: true, camera: false });
+    for (let x = 136; x <= 166; x += 2.5) box([x, 2.1, s * YARD.z], [0.1, 2.1, 0.1], MAT.beam);
+    for (const y of [0.6, 1.5, 2.4, 3.3]) box([151, y, s * YARD.z], [15, 0.05, 0.04], MAT.darkMetal);
   }
   const railFence = (x, z0, z1) => {
     solid([x, 0.55, (z0 + z1) / 2], [0.12, 0.55, (z1 - z0) / 2], MAT.beam, { invisible: true, camera: false });
