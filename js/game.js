@@ -499,13 +499,37 @@ function insideBarn([x, y, z]) {
 function renderFrame(dt = 1 / 60) {
   updateDayNight(dt, settings.dayNightCycle, settings.night);
   updateWeather(dt);
-  updateRain(dt, player.pos);
+  // Keep rain around the camera during the victory sequence
+  const rainCenter =
+    state.mode === "ending" || state.mode === "won"
+      ? camera.pos
+      : player.pos;
+
+  updateRain(dt, rainCenter);
+
+  const sunDir = getDayNightSunDir(
+    settings.dayNightCycle,
+    level.sunDir
+  );
+
+  updateLightShafts(
+    sunDir,
+    settings.dayNightCycle
+  );
 
   for (const node of level.roof) node.castShadow = settings.roofShadows || node.alwaysShadow;
+  const shaftElevation = settings.dayNightCycle
+    ? Math.max(
+        0,
+        Math.min(1, (dayNight.sunElevation - 0.2) / 0.3)
+      )
+    : 1.0;
+
   MAT.shaft.alpha =
     0.35 *
     dayNight.daylight *
-    (1 - weather.cloudiness);  // no sunbeams at night (the floodlight beam stays)
+    (1 - weather.cloudiness) *
+    shaftElevation;  // no sunbeams at night (the floodlight beam stays)
   const items = collectDrawItems(level.root, []);
 
   // Lantern positions come from each lantern body's world matrix (computed while
@@ -515,11 +539,6 @@ function renderFrame(dt = 1 / 60) {
     lights = level.lanterns.map(l => ({ pos: transformPoint(l.body.world, [0, -0.42, 0]), color: LANTERN_COLOR }));
     lights.sort((a, b) => vdist(a.pos, camera.target) - vdist(b.pos, camera.target));
   }
-
-  const sunDir = getDayNightSunDir(
-    settings.dayNightCycle,
-    level.sunDir
-  );
 
   const sunMatrix = sunShadowMatrix(
     camera.target,
@@ -609,11 +628,22 @@ function renderFrame(dt = 1 / 60) {
     twilightStrength * 0.6 * (1 - weather.flash)
   );
 
+  // Fade directional shadows near sunrise and sunset
+  const shadowT = Math.max(
+    0,
+    Math.min(1, (Math.abs(dayNight.sunElevation) - 0.1) / 0.4)
+  );
+
+  const sunShadowStrength = settings.dayNightCycle
+    ? shadowT * shadowT * (3.0 - 2.0 * shadowT)
+    : 1.0;
+
   const frameInfo = {
     viewProj: camera.viewProj, cameraPos: camera.pos, fov: camera.fov,
     // Night: a dim blue moon instead of the sun, and much less ambient light,
     // so the lanterns and the floodlight stand out
     sunDir: sunDir,
+    sunShadowStrength: sunShadowStrength,
     sunColor: weatherLighting.sunColor,
     skyAmbient: weatherLighting.skyAmbient,
     groundAmbient: weatherLighting.groundAmbient,

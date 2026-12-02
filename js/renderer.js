@@ -208,6 +208,7 @@ function renderScene(items, frame, sunMap, spotMap) {
   gl.uniformMatrix4fv(u.uViewProj, false, frame.viewProj);
   gl.uniform3fv(u.uCameraPos, frame.cameraPos);
   gl.uniform3fv(u.uSunDir, frame.sunDir);
+  gl.uniform1f(u.uSunShadowStrength, frame.sunShadowStrength);
   gl.uniform3fv(u.uSunColor, frame.sunColor);
   gl.uniformMatrix4fv(u.uSunMatrix, false, sunMap.matrix);
   gl.uniform1f(u.uSunTexel, 1 / sunMap.size);
