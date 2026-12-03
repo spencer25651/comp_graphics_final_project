@@ -457,7 +457,7 @@ function buildBarn() {
   box([56, RIDGE - 0.6, 0], [57, 0.3, 0.3], MAT.beam, { name: "Ridge beam" });
 
   // Hay tracks along the barn that the lanterns hang from
-  box([28, 9.4, -3], [28, 0.15, 0.15], MAT.beam);
+  box([22.5, 9.4, -3], [32.5, 0.15, 0.15], MAT.beam);
   box([84, 13.2, -3], [28, 0.15, 0.15], MAT.beam);
 }
 
